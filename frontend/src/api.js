@@ -25,3 +25,8 @@ export async function falar(texto) {
   const blob = await (await pedir('/api/tts', json({ texto }))).blob();
   return URL.createObjectURL(blob);
 }
+
+// Configuracao dos modelos e benchmarks (tela Configuracoes).
+export const lerConfig = async () => (await pedir('/api/config')).json();
+export const salvarConfig = async (config) => (await pedir('/api/config', { ...json(config), method: 'PUT' })).json();
+export const benchmark = async (tipo, item) => (await pedir(`/api/benchmark/${tipo}`, json(item))).json();

@@ -27,3 +27,9 @@ form input { flex: 1; padding: 8px; font: inherit; border: 1px solid #c5d0db; bo
 .fontes figure { margin: 0; width: 120px; font-size: .75rem; }
 .fontes img { width: 120px; height: 90px; object-fit: cover; }
 audio { width: 100%; }
+.linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.linha input { flex: 1; min-width: 260px; padding: 8px; font: inherit; border: 1px solid #c5d0db; border-radius: 6px; }
+.linha select { padding: 8px; font: inherit; border: 1px solid #c5d0db; border-radius: 6px; }
+.config { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.resultado { background: #fff; border: 1px solid #dde5ee; border-radius: 6px; padding: 6px 12px; }
+.resultado p, .resultado ul { margin: 4px 0; }

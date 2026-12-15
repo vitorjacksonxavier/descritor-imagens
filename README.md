@@ -32,7 +32,8 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 │  ├─ aba Descrever ── Web Worker + Transformers.js          │
 │  │                   Florence-2 (legenda, CPU/WebAssembly)│
 │  ├─ aba Galeria                                           │
-│  └─ aba Assistente                                        │
+│  ├─ aba Assistente                                        │
+│  └─ aba Configurações (modelos + benchmark)               │
 └──────────────┬────────────────────────────────────────────┘
                │ HTTP /api/*  (JSON e multipart)
 ┌──────────────▼──────────── Node.js / Express ─────────────┐
@@ -40,21 +41,23 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 │ tradutor.js   NLLB-200 (EN → PT)        ─┐                │
 │ embeddings.js MiniLM multilíngue         ├ Transformers.js│
 │ assistente.js RAG + ferramenta (Qwen2.5) ─┘  (CPU)        │
+│ configuracao.js / modelos.js  modelos escolhidos e cache  │
+│ benchmark.js  teste de tempo e resultado de cada modelo   │
 │ db.js         SQLite (node:sqlite) + arquivos em data/    │
 │ tts.js        cliente HTTP do serviço de voz              │
 └──────────────┬────────────────────────────────────────────┘
-               │ HTTP POST /tts  {texto} → audio/wav
+               │ HTTP POST /tts  {texto, modelo} → audio/wav
 ┌──────────────▼──────────── Python / Flask ────────────────┐
-│ app.py        MMS-TTS português (VITS, PyTorch CPU)       │
+│ app.py        pipeline text-to-speech (padrão MMS-TTS)    │
 └───────────────────────────────────────────────────────────┘
 ```
 
 | Componente | Pasta | Responsabilidade |
 |---|---|---|
-| Frontend React | `frontend/` | Interface com 3 abas. Gera a legenda no navegador, num Web Worker, para não travar a tela. Fala **somente** com o Node. |
+| Frontend React | `frontend/` | Interface com 4 abas. Gera a legenda no navegador, num Web Worker, para não travar a tela. Fala **somente** com o Node. |
 | Backend Node.js | `backend/` | API REST, tradução, embeddings, banco, RAG com o assistente e integração com o Flask. Em produção, também serve o build do React. |
-| Serviço de voz | `tts-service/` | Recebe um texto e devolve um WAV. Carrega o modelo uma única vez. |
-| Dados | `data/` (criada na execução) | `banco.db`, `imagens/` e `audios/`. |
+| Serviço de voz | `tts-service/` | Recebe um texto (e, opcionalmente, o modelo) e devolve um WAV. Mantém um modelo carregado por vez. |
+| Dados | `data/` (criada na execução) | `banco.db`, `imagens/`, `audios/` e `config.json` (modelos escolhidos na tela Configurações). |
 | Modelos | `modelos/` (cache) | Modelos baixados do Hugging Face na primeira execução. |
 
 ### API do backend
@@ -67,11 +70,14 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 | `POST /api/traduzir` | `{texto}` | `{traducao}` |
 | `POST /api/tts` | `{texto}` | `audio/wav` (repassa ao Flask) |
 | `POST /api/assistente` | `{pergunta}` | `{resposta, acao, fontes}` |
+| `GET /api/config` | — | `{atual, padrao, dtypes}`: modelos em uso e padrões |
+| `PUT /api/config` | `{legenda, traducao, voz, embeddings, llm}` (cada um `{modelo, dtype}`) | salva; se o modelo de embeddings mudar, reindexa o banco |
+| `POST /api/benchmark/:tipo` | `{modelo, dtype}` | `{cargaSegundos, execucaoSegundos, resultado}` (tipo = `traducao`, `voz`, `embeddings` ou `llm`) |
 
 ### Como funciona o RAG com gerenciamento (`backend/assistente.js`)
 
 1. **Indexação.** Ao gravar uma imagem, o texto `descrição PT + legenda EN` vira um vetor de 384 dimensões (MiniLM multilíngue), guardado no SQLite.
-2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e fica com as 5 mais parecidas acima de 0,30.
+2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e fica com as 5 mais parecidas acima de 0,30. Imagens citadas pelo número (*"imagem 4"*) entram sempre. Se nada for recuperado, a resposta é *"Não encontrei..."* sem chamar o LLM (evita respostas inventadas).
 3. **Geração aumentada.** O prompt do Qwen2.5-1.5B-Instruct recebe essas descrições (com id e data), a regra *"use somente as imagens listadas"* e a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo.
 4. **Ação.** Se o modelo responde com `<tool_call>{"name":"excluir_imagens", ...}</tool_call>`, o Node confere se os ids estavam entre as imagens recuperadas (proteção contra exclusões indevidas) e exclui o registro, a imagem e o áudio. Senão, devolve a resposta em texto.
 5. A tela mostra a resposta, as **imagens consultadas** com a similaridade e um botão **Ouvir** (TTS).
@@ -93,7 +99,14 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 - O Florence-2 gera descrições mais ricas que modelos clássicos como o ViT-GPT2, e isso melhora o RAG.
 - O NLLB traduz bem EN → PT.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
-- O Qwen2.5-1.5B é o menor modelo testado que segue o template de chamada de ferramentas de forma confiável.
+- O LLM foi escolhido por teste. Oito pedidos foram feitos ao assistente sobre o mesmo banco: cinco de exclusão em palavras diferentes e três perguntas.
+
+  | LLM (q4) | Acertos | Observação |
+  |---|---|---|
+  | **Qwen2.5-1.5B-Instruct** (padrão) | **7 de 8** | Chama a ferramenta de exclusão com confiabilidade; às vezes é literal demais (não associa "cão" a "cachorro"). |
+  | Qwen3-1.7B | 5 de 8 | Responde perguntas melhor, mas muitas vezes *descreve* a exclusão em vez de executá-la. Usa ~0,8 GB a mais. |
+
+  Como gerenciar o banco é um requisito do trabalho, o padrão ficou com o Qwen2.5. Os dois podem ser trocados e comparados na tela **Configurações** (seção 6).
 
 ---
 
@@ -101,7 +114,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 | Tecnologia | Uso |
 |---|---|
-| React 19 + Vite | Interface (aba Descrever, Galeria e Assistente) |
+| React 19 + Vite | Interface (abas Descrever, Galeria, Assistente e Configurações) |
 | Transformers.js (`@huggingface/transformers`) | Legenda no navegador e tradução, embeddings e LLM no Node |
 | Node.js 24 + Express 5 + Multer | API, upload de imagens e integração |
 | `node:sqlite` | Banco de dados (já vem com o Node, sem dependência nativa) |
@@ -114,9 +127,46 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 Na primeira execução os modelos (~3 GB no total) são baixados do Hugging Face, então é preciso internet. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
 
-### Opção A — Docker (recomendado)
+### Requisitos de hardware e software
 
-Requisito: Docker Desktop (Windows/macOS) ou Docker Engine + Compose (Linux).
+Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings e LLM).
+
+| | **Mínimo** | **Desejável** |
+|---|---|---|
+| CPU | 4 núcleos x86-64 com AVX2 (Intel Core i3 12ª geração, AMD Ryzen 3 5000) | 6 núcleos ou mais (Intel Core i5 12ª geração, AMD Ryzen 5 5000/7000) |
+| GPU | Não usa (só CPU; gráficos integrados bastam) | — |
+| Navegador | Chrome, Edge ou Firefox recentes (WebAssembly e Web Workers) | Chrome ou Edge |
+| Internet | Só na primeira execução (download de ~3 GB de modelos) | Banda larga |
+
+**Docker (Opção A)**
+
+| | **Mínimo** | **Desejável** |
+|---|---|---|
+| RAM do computador | 16 GB | 32 GB |
+| RAM liberada ao Docker | **10 GB** (o container `app` usa até ~7,4 GB e o `tts` ~0,6 GB) | 12 GB ou mais |
+| Disco | 10 GB livres (imagens ~3,8 GB + modelos ~3 GB + folga) | SSD com 20 GB livres |
+| Software | Docker Desktop 4.x (Windows/macOS) ou Docker Engine 24+ com Compose v2 (Linux) | Versão mais recente |
+
+> **Windows:** o Docker Desktop (WSL 2) usa, por padrão, só metade da RAM (8 GB num PC de 16 GB), o que não basta. Crie o arquivo `%UserProfile%\.wslconfig` com:
+> ```ini
+> [wsl2]
+> memory=10GB
+> ```
+> e rode `wsl --shutdown` antes de abrir o Docker de novo.
+
+**Instalação direta (Opção B)**
+
+| | **Mínimo** | **Desejável** |
+|---|---|---|
+| RAM do computador | 16 GB (backend Node ~5,3 GB + voz ~0,6 GB + aba do navegador ~1 GB) | 32 GB |
+| Disco | 6 GB livres (dependências ~2,2 GB + modelos ~3 GB) | SSD com 15 GB livres |
+| Node.js | 22.13 (traz o `node:sqlite`) | 24 LTS |
+| Python | 3.10 | 3.12 ou 3.13 |
+| Sistema | Windows 10/11, Linux (glibc) ou macOS | Windows 11 ou Ubuntu 24.04 |
+
+Tempo esperado: os números da seção 7 são de um PC acima do mínimo. Num i3 ou Ryzen 3 com 4 núcleos, espere cerca do dobro.
+
+### Opção A — Docker (recomendado)
 
 ```bash
 git clone https://github.com/vitorjacksonxavier/descritor-imagens.git
@@ -176,12 +226,13 @@ npm start
 | Node | `PORT` | `3000` | Porta do app |
 | Node | `TTS_URL` | `http://localhost:5000` | Endereço do serviço Flask |
 | Node | `PASTA_DADOS` / `PASTA_MODELOS` | `./data` / `./modelos` | Banco, arquivos e cache de modelos |
-| Node | `MODELO_LLM` | `onnx-community/Qwen2.5-1.5B-Instruct` | Troca o LLM (ex.: `onnx-community/Qwen2.5-0.5B-Instruct` para PCs mais fracos) |
-| Node | `MODELO_TRADUCAO`, `MODELO_EMBEDDINGS` | ver `backend/config.js` | Outros modelos |
 | Node | `SIMILARIDADE_MINIMA` | `0.3` | Corte da recuperação do RAG |
+| Node | `THREADS_CPU` | `4` | Threads de CPU do ONNX Runtime por modelo (`0` = automático) |
 | Flask | `PORT` | `5000` | Porta do serviço de voz |
-| Flask | `TTS_MODELO` | `facebook/mms-tts-por` | Modelo de voz |
+| Flask | `TTS_MODELO` | `facebook/mms-tts-por` | Modelo de voz pré-carregado na partida |
 | Flask | `TTS_THREADS` | `4` | Threads de CPU do PyTorch |
+
+Os **modelos** não são configurados por variável de ambiente: são escolhidos na tela **Configurações** (seção 6) e ficam salvos em `data/config.json`.
 
 ---
 
@@ -190,6 +241,12 @@ npm start
 1. **Descrever.** Escolha uma imagem e clique em *Gerar descrição, tradução e áudio*. Aparecem a legenda em inglês, a tradução e o player de áudio, e a imagem é gravada no banco.
 2. **Galeria.** Mostra as imagens do banco com as descrições e o áudio. O botão *Excluir* remove uma imagem manualmente.
 3. **Assistente.** Faça perguntas (*"Tem alguma foto com montanhas?"*) ou peça ações (*"Exclua a imagem do objeto azul"*). Use *Ouvir* para escutar a resposta.
+4. **Configurações.** Mostra o modelo de cada etapa (legenda, tradução, voz, embeddings e LLM) e a precisão (`dtype`: fp32, q8, q4...). Os modelos evoluem rápido e os computadores também, então qualquer modelo público compatível do Hugging Face pode ser informado no formato `autor/nome`.
+   - **Benchmark**, ao lado de cada modelo, testa o modelo digitado **antes de salvar**. Mostra o tempo de **carga** e de **execução** em segundos e o **resultado**: a legenda de uma imagem, a tradução de uma frase fixa, o áudio gerado, a similaridade entre frases parecidas e diferentes, ou, no LLM, uma resposta e um pedido de exclusão, indicando se a ferramenta foi chamada (✔/✘).
+   - **Salvar configuração** passa a usar os modelos escolhidos. Ao trocar o modelo de embeddings, o banco é reindexado. **Restaurar padrões** volta aos modelos testados deste README.
+   - A legenda roda no navegador, então o benchmark dela também roda ali, com a imagem mais recente do banco ou com uma imagem escolhida.
+
+![Tela Configurações com os benchmarks](docs/05-configuracoes.jpg)
 
 ---
 
@@ -199,9 +256,9 @@ npm start
 |---|---|
 | Imagem de um lago ao pôr do sol | **Legenda:** *In this image we can see the water, grass, trees, mountains and the sun in the sky.*<br>**Tradução:** *Nesta imagem podemos ver a água, a grama, as árvores, as montanhas e o sol no céu.*<br>**Áudio:** WAV de 7 s em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
-| Pergunta *"Tem alguma foto com montanhas?"* | *A imagem 3 mostra a água, a grama, as árvores, as montanhas e o sol no céu.* (fonte: imagem 3, similaridade 0,479) |
+| Pergunta *"Tem alguma foto com montanhas?"* | *A imagem 3 mostra a grama, as árvores, as montanhas e o sol no céu.* (fonte: imagem 3, similaridade 0,479) |
 | Pergunta *"Tem alguma foto de cachorro?"* | *Não encontrei fotos de cachorro no banco.* |
-| Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 5.* A imagem some da Galeria |
+| Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 6.* A imagem some da Galeria |
 
 ### Evidências de funcionamento
 
@@ -210,21 +267,24 @@ npm start
 | ![](docs/01-descrever.jpg) | ![](docs/02-galeria.jpg) |
 | **Assistente (RAG e exclusão pela IA)** | **Galeria após a exclusão pedida ao assistente** |
 | ![](docs/03-assistente.jpg) | ![](docs/04-galeria-apos-exclusao.jpg) |
+| **Configurações (benchmark de cada modelo)** | |
+| ![](docs/05-configuracoes.jpg) | |
 
 ### Tempos medidos (CPU, sem GPU)
 
-Medições feitas com os modelos já em cache:
+Medições com os modelos já em cache, feitas pelo botão **Benchmark** e pelo uso normal:
 
-| Etapa | Tempo |
-|---|---|
-| Legenda no navegador (Florence-2, WebAssembly) | 7 a 11 s |
-| Tradução + áudio + embedding + gravação | 2 a 5 s |
-| Síntese de voz de uma frase (MMS-TTS) | ~1 s |
-| Resposta do assistente (RAG + Qwen2.5-1.5B) | 3 a 9 s |
+| Etapa | Direto (Windows) | Docker |
+|---|---|---|
+| Legenda no navegador (Florence-2 q8, WebAssembly) | 8 a 11 s | 8 a 11 s |
+| Tradução de uma frase (NLLB-200 q8) | ~6 s | ~4 s |
+| Síntese de voz de uma frase (MMS-TTS) | ~1 s | ~1 s |
+| Embeddings de uma frase (MiniLM q8) | 0,02 s | 0,02 s |
+| Resposta do assistente (RAG + Qwen2.5-1.5B q4) | 3 a 10 s | 5 a 16 s |
 
 A primeira chamada de cada etapa é mais lenta porque carrega o modelo na memória. Depois disso, ele fica carregado.
 
-**Memória RAM** com todos os modelos carregados: backend Node ~5,5 GB, serviço de voz ~0,6 GB e aba do navegador ~1 GB. O total fica perto de 7 GB e cabe num PC de 16 GB.
+**Memória RAM** com todos os modelos carregados: backend Node ~5,3 GB (direto) ou até ~7,4 GB (container, por causa do ajuste de alocação descrito na seção 8), serviço de voz ~0,6 GB e aba do navegador ~1 GB. Cabe num PC de 16 GB.
 
 ---
 
@@ -236,6 +296,9 @@ A primeira chamada de cada etapa é mais lenta porque carrega o modelo na memór
   - No Flask: PyTorch da versão CPU, com `torch.set_num_threads`.
 - **Modelos quantizados** (q8 e q4): menos memória e inferência mais rápida.
 - **Menos memória no ONNX Runtime:** `enableCpuMemArena: false` (−1,5 GB no backend).
+- **Ajuste do alocador no Linux/Docker.** Sem a arena do ONNX Runtime, o `malloc` da glibc devolvia ao sistema e pedia de novo os blocos grandes a cada token, e a tradução levava 19 s. Com `MALLOC_MMAP_THRESHOLD_` e `MALLOC_TRIM_THRESHOLD_` altos (no `Dockerfile` e no `iniciar.sh`), cai para ~4 s, ao custo de ~1 GB de RAM.
+- **Threads controladas:** 4 por modelo (`THREADS_CPU`), para não disputar a CPU quando a voz e o LLM rodam juntos.
+- **Um modelo por etapa na memória:** ao trocar um modelo na tela Configurações, ou depois de um benchmark de outro modelo, o anterior é descartado (`dispose`), para não dobrar o uso de RAM.
 - **Carregamento único e sob demanda** de cada modelo (padrão singleton). O Flask pré-carrega o modelo na partida.
 - **Processamento distribuído:**
   - A legenda é gerada no computador do usuário, num Web Worker, então a tela não trava e o servidor fica livre.
@@ -254,9 +317,11 @@ A primeira chamada de cada etapa é mais lenta porque carrega o modelo na memór
 ```
 descritor-imagens/
 ├─ frontend/                 React + Vite
-│  └─ src/  App.jsx · api.js · captionWorker.js · components/{Descrever,Galeria,Assistente}.jsx
+│  └─ src/  App.jsx · api.js · captionWorker.js · legenda.js
+│           components/{Descrever,Galeria,Assistente,Configuracoes}.jsx
 ├─ backend/                  Node.js + Express
-│  └─ server.js · config.js · db.js · tradutor.js · embeddings.js · assistente.js · tts.js · Dockerfile
+│  └─ server.js · config.js · configuracao.js · modelos.js · benchmark.js
+│     db.js · tradutor.js · embeddings.js · assistente.js · tts.js · Dockerfile
 ├─ tts-service/              Python + Flask
 │  └─ app.py · requirements.txt · Dockerfile
 ├─ docs/                     capturas de tela e exemplo de áudio
@@ -267,7 +332,7 @@ descritor-imagens/
 
 ## 10. Limitações e melhorias futuras
 
-- O LLM de 1,5B às vezes é literal demais (por exemplo, não associa "lago" a "água"). Um modelo maior ou a busca híbrida (palavras-chave + vetores) melhoraria isso.
+- O LLM de 1,5B às vezes é literal demais (por exemplo, não associa "cão" a "cachorro", como mostra o benchmark). Modelos maiores, testáveis na tela Configurações, ou a busca híbrida (palavras-chave + vetores) melhorariam isso.
 - O assistente exclui sem pedir confirmação. Um próximo passo é devolver uma ação pendente para o usuário confirmar.
 - A legenda descreve a cena, mas não lê textos da imagem (um OCR poderia ser incluído).
 - Possíveis evoluções:

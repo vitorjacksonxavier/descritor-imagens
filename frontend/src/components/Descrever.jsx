@@ -1,9 +1,9 @@
 // Aba 1: envia a imagem -> legenda (navegador) -> traducao + audio + gravacao (backend).
-import { useEffect, useRef, useState } from 'react';
-import { salvarImagem } from '../api.js';
+import { useState } from 'react';
+import { salvarImagem, lerConfig } from '../api.js';
+import { gerarLegenda } from '../legenda.js';
 
 export default function Descrever() {
-  const worker = useRef(null);
   const [arquivo, setArquivo] = useState(null);
   const [previa, setPrevia] = useState(null);
   const [status, setStatus] = useState('');
@@ -11,11 +11,6 @@ export default function Descrever() {
   const [resultado, setResultado] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [tempos, setTempos] = useState({});
-
-  useEffect(() => {
-    worker.current = new Worker(new URL('../captionWorker.js', import.meta.url), { type: 'module' });
-    return () => worker.current.terminate();
-  }, []);
 
   function escolher(e) {
     const f = e.target.files[0];
@@ -27,26 +22,14 @@ export default function Descrever() {
     setStatus('');
   }
 
-  // Pede a legenda ao Web Worker e espera a resposta.
-  function gerarLegenda(imagem) {
-    return new Promise((resolve, reject) => {
-      worker.current.onmessage = ({ data }) => {
-        if (data.tipo === 'progresso') setStatus(`Baixando modelo de legenda (só na 1ª vez): ${data.arquivo} ${Math.round(data.pct)}%`);
-        if (data.tipo === 'status') setStatus(data.texto);
-        if (data.tipo === 'legenda') resolve(data.legenda);
-        if (data.tipo === 'erro') reject(new Error(data.texto));
-      };
-      worker.current.postMessage({ imagem });
-    });
-  }
-
   async function processar() {
     setOcupado(true);
     setResultado(null);
     try {
       setStatus('Carregando modelo de legenda...');
       let t = performance.now();
-      const textoEn = await gerarLegenda(arquivo);
+      const { atual } = await lerConfig(); // modelo de legenda escolhido em Configuracoes
+      const { legenda: textoEn } = await gerarLegenda(arquivo, atual.legenda, setStatus);
       const tLegenda = performance.now() - t;
       setLegenda(textoEn);
       setStatus('Traduzindo, gerando áudio e gravando no banco...');

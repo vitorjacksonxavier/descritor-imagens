@@ -5,13 +5,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PORTA, PASTA_DADOS, PASTA_FRONTEND } from './config.js';
-import { inserirImagem, listarImagens, excluirImagem, PASTA_IMAGENS, PASTA_AUDIOS } from './db.js';
+import { inserirImagem, listarImagens, excluirImagem, listarTextos, atualizarEmbedding, PASTA_IMAGENS, PASTA_AUDIOS } from './db.js';
+import { lerConfig, salvarConfig, validarItem, PADRAO, DTYPES, TIPOS } from './configuracao.js';
+import { liberarInativos } from './modelos.js';
+import { executarBenchmark } from './benchmark.js';
 import { traduzir } from './tradutor.js';
 import { gerarEmbedding } from './embeddings.js';
 import { sintetizarAudio } from './tts.js';
 import { perguntar } from './assistente.js';
 
 const LIMITE_TEXTO = 1000;
+const textoIndexado = (descricaoPt, legendaEn) => `${descricaoPt} ${legendaEn}`;
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 const upload = multer({
@@ -56,7 +60,7 @@ app.post('/api/imagens', upload.single('imagem'), rota(async (req, res) => {
   fs.writeFileSync(path.join(PASTA_IMAGENS, arquivo), req.file.buffer);
   fs.writeFileSync(path.join(PASTA_AUDIOS, `${nome}.wav`), audioWav);
 
-  const embedding = await gerarEmbedding(`${descricaoPt} ${legendaEn}`);
+  const embedding = await gerarEmbedding(textoIndexado(descricaoPt, legendaEn));
   res.status(201).json(inserirImagem({ arquivo, legendaEn, descricaoPt, audio: `${nome}.wav`, embedding }));
 }));
 
@@ -69,6 +73,29 @@ app.delete('/api/imagens/:id', (req, res) => {
 // Assistente RAG: responde perguntas e pode excluir imagens.
 app.post('/api/assistente', rota(async (req, res) => {
   res.json(await perguntar(textoObrigatorio(req.body.pergunta)));
+}));
+
+// Configuracao dos modelos (tela Configuracoes).
+app.get('/api/config', (_req, res) => res.json({ atual: lerConfig(), padrao: PADRAO, dtypes: DTYPES }));
+
+app.put('/api/config', rota(async (req, res) => {
+  const anterior = lerConfig();
+  const nova = salvarConfig(req.body);
+  for (const tipo of TIPOS) await liberarInativos(tipo);
+  // Vetores de modelos diferentes nao se comparam: recalcula o indice do RAG.
+  let reindexadas = 0;
+  if (JSON.stringify(anterior.embeddings) !== JSON.stringify(nova.embeddings)) {
+    for (const img of listarTextos()) {
+      atualizarEmbedding(img.id, await gerarEmbedding(textoIndexado(img.descricao_pt, img.legenda_en)));
+      reindexadas++;
+    }
+  }
+  res.json({ atual: nova, reindexadas });
+}));
+
+app.post('/api/benchmark/:tipo', rota(async (req, res) => {
+  const cfg = validarItem(req.params.tipo, req.body);
+  res.json(await executarBenchmark(req.params.tipo, cfg));
 }));
 
 // Arquivos gravados (imagens e audios) e o build do React.

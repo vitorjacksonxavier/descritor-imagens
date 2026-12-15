@@ -2,8 +2,9 @@ import { useState } from 'react';
 import Descrever from './components/Descrever.jsx';
 import Galeria from './components/Galeria.jsx';
 import Assistente from './components/Assistente.jsx';
+import Configuracoes from './components/Configuracoes.jsx';
 
-const ABAS = { Descrever, Galeria, Assistente };
+const ABAS = { Descrever, Galeria, Assistente, 'Configurações': Configuracoes };
 
 export default function App() {
   const [aba, setAba] = useState('Descrever');

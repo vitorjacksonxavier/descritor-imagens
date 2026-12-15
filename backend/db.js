@@ -54,6 +54,15 @@ export function listarComEmbeddings() {
     .map((l) => ({ ...paraJson(l), embedding: JSON.parse(l.embedding) }));
 }
 
+// Usado quando o modelo de embeddings muda: os vetores antigos deixam de ser comparaveis.
+export function listarTextos() {
+  return db.prepare('SELECT id, legenda_en, descricao_pt FROM imagens').all();
+}
+
+export function atualizarEmbedding(id, embedding) {
+  db.prepare('UPDATE imagens SET embedding = ? WHERE id = ?').run(JSON.stringify(embedding), id);
+}
+
 // Exclui o registro e os arquivos (imagem e audio). Devolve true se existia.
 export function excluirImagem(id) {
   const linha = db.prepare('SELECT * FROM imagens WHERE id = ?').get(id);

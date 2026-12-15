@@ -23,4 +23,6 @@ cd "$RAIZ/frontend"
 cd "$RAIZ/backend"
 [ -d node_modules ] || npm install
 echo "Abra http://localhost:3000 (na 1a execucao os modelos sao baixados; aguarde)."
+# glibc (Linux): sem isto a traducao fica ~5x mais lenta (alocacoes grandes viram mmap/munmap)
+export MALLOC_MMAP_THRESHOLD_=1073741824 MALLOC_TRIM_THRESHOLD_=1073741824
 node server.js

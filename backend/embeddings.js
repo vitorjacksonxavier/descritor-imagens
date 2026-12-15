@@ -1,11 +1,13 @@
 // Embeddings (vetores de significado) para a busca semantica do RAG.
 import { pipeline } from '@huggingface/transformers';
-import { MODELOS } from './config.js';
+import { lerConfig } from './configuracao.js';
+import { obterModelo, opcoes } from './modelos.js';
 
-let extrator = null;
+export const carregarEmbeddings = (cfg = lerConfig().embeddings) =>
+  obterModelo('embeddings', cfg, () => pipeline('feature-extraction', cfg.modelo, opcoes(cfg)));
 
-export async function gerarEmbedding(texto) {
-  extrator ??= await pipeline('feature-extraction', MODELOS.embeddings, { dtype: 'q8', device: 'cpu', session_options: { enableCpuMemArena: false } });
+export async function gerarEmbedding(texto, cfg = lerConfig().embeddings) {
+  const extrator = await carregarEmbeddings(cfg);
   const tensor = await extrator(texto, { pooling: 'mean', normalize: true });
   return Array.from(tensor.data);
 }
