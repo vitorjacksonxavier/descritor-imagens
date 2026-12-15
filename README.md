@@ -97,6 +97,8 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 **Por que esses modelos.**
 - Todos têm versão quantizada (q8/q4), cabem com folga em 16 GB de RAM e respondem em poucos segundos sem GPU.
 - O Florence-2 gera descrições mais ricas que modelos clássicos como o ViT-GPT2, e isso melhora o RAG.
+  - O Florence-2 tem um hábito vindo do treino: quase toda legenda detalhada começa com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente quando o modelo de legenda é da família Florence-2** (`limparFlorence`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*.
+  - Qualquer outro modelo escolhido na tela Configurações tem a legenda usada exatamente como foi gerada.
 - O NLLB traduz bem EN → PT.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
 - O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
@@ -286,7 +288,7 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 
 | Entrada | Saída |
 |---|---|
-| Imagem de um lago ao pôr do sol | **Legenda:** *In this image we can see the water, grass, trees, mountains and the sun in the sky.*<br>**Tradução:** *Nesta imagem podemos ver a água, a grama, as árvores, as montanhas e o sol no céu.*<br>**Áudio:** WAV de 7 s em português |
+| Imagem de um lago ao pôr do sol | **Legenda:** *The water, grass, trees, mountains and the sun in the sky.*<br>**Tradução:** *A água, a grama, as árvores, as montanhas e o sol no céu.*<br>**Áudio:** WAV de 7 s em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
 | Pergunta *"Tem alguma foto com montanhas?"* | *A imagem 3 mostra a grama, as árvores, as montanhas e o sol no céu.* (fonte: imagem 3, similaridade 0,479) |
 | Pergunta *"Tem alguma foto de cachorro?"* | *Não encontrei fotos de cachorro no banco.* |

@@ -4,6 +4,14 @@
 import { AutoProcessor, Florence2ForConditionalGeneration, RawImage, pipeline } from '@huggingface/transformers';
 
 const TAREFA = '<DETAILED_CAPTION>';
+
+// Habito do Florence-2: quase toda legenda detalhada comeca com "In this image we/I can see".
+// O prefixo nao descreve nada, entao e removido (so no fluxo do Florence-2; outros modelos ficam intactos).
+const PREFIXO_FLORENCE = /^in this (?:image|picture|photo)\s*,?\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))\s+/i;
+function limparFlorence(legenda) {
+  const limpa = legenda.replace(PREFIXO_FLORENCE, '');
+  return limpa ? limpa[0].toUpperCase() + limpa.slice(1) : legenda;
+}
 let atual = { chave: null, promessa: null };
 
 const progresso = (p) => p.status === 'progress' && self.postMessage({ tipo: 'progresso', arquivo: p.file, pct: p.progress });
@@ -21,7 +29,7 @@ async function criar({ modelo, dtype }) {
         const entradas = await processador(imagem, TAREFA);
         const ids = await m.generate({ ...entradas, max_new_tokens: 100 });
         const texto = processador.batch_decode(ids, { skip_special_tokens: false })[0];
-        return processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA];
+        return limparFlorence(processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA].trim());
       },
     };
   }
