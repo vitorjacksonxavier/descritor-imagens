@@ -116,13 +116,13 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
   - Um VLM pequeno não obedece direito ao *"uma ou duas frases"* da instrução e às vezes continua escrevendo até o limite de tokens, terminando com uma frase pela metade. Por isso a geração **para sozinha ao fim da 3ª frase completa** (critério de parada `ParaNoFimDaFrase`, em `frontend/src/captionWorker.js`), com um limite de 160 tokens só como rede de segurança. Isso também deixa a legenda mais rápida.
 - O NLLB traduz bem EN → PT. A tradução é feita **frase a frase**: com várias frases de uma vez, o NLLB às vezes omite a última.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
-- O **Qwen3.5-4B** foi escolhido por teste: 42 casos com os mesmos prompts (perguntas com sinônimos, perguntas sem resposta e exclusões). Ele é o mais lento, mas foi o único que não escolheu nenhuma imagem errada para excluir:
+- O **Qwen3.5-4B** foi escolhido por teste: 42 casos executados com o código e os prompts do app (perguntas com sinônimos, perguntas sem resposta e exclusões). Uma pergunta conta como acerto se a resposta cita ao menos uma imagem correta, ou se diz que não encontrou quando não há nenhuma. Ele é o mais lento, mas foi o único que não escolheu nenhuma imagem errada para excluir:
 
   | LLM (q4) | Perguntas | Exclusões | Exclusões com imagem errada | Tempo médio |
   |---|---|---|---|---|
-  | **Qwen3.5-4B** (padrão) | 28 de 29 | 13 de 13 | 0 | 13,9 s |
-  | Qwen3.5-2B | 27 de 29 | 10 de 13 | 3 | 6,3 s |
-  | Qwen2.5-1.5B-Instruct | 15 de 29 | 9 de 13 | 3 | 3,7 s |
+  | **Qwen3.5-4B** (padrão) | 28 de 29 | 13 de 13 | 0 | 14,9 s |
+  | Qwen3.5-2B | 28 de 29 | 10 de 13 | 3 | 6,6 s |
+  | Qwen2.5-1.5B-Instruct | 13 de 29 | 9 de 13 | 3 | 3,8 s |
 
   Num PC mais modesto, o `onnx-community/Qwen3.5-2B-ONNX` é a opção mais rápida. O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
 
