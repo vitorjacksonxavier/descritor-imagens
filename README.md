@@ -157,7 +157,7 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | Python | 3.10 | 3.12 ou 3.13 |
 | Sistema | Windows 10/11, Linux (glibc) ou macOS | Windows 11 ou Ubuntu 24.04 |
 
-Tempo esperado: os números da seção 7 são de um PC acima do mínimo. Num i3 ou Ryzen 3 com 4 núcleos, espere cerca do dobro.
+Os tempos da seção 7 foram obtidos num PC acima do mínimo. Em processadores com menos núcleos, espere tempos maiores.
 
 ### Opção A — Docker (recomendado)
 
@@ -263,9 +263,11 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 | **Configurações (benchmark de cada modelo)** | |
 | ![](docs/05-configuracoes.jpg) | |
 
-### Tempos medidos (CPU, sem GPU)
+### Tempos de referência (CPU, sem GPU)
 
-Medições com os modelos já em cache, feitas pelo botão **Benchmark** e pelo uso normal:
+Os tempos abaixo mostram apenas o **cenário geral esperado**. **Não são uma medição científica**: foram observados em poucas execuções, com o botão **Benchmark** e no uso normal, com os modelos já em cache.
+
+Máquina do teste: **AMD Ryzen 9 5900XT** (16 núcleos), **64 GB de RAM**, sem uso de GPU. Em computadores mais modestos, como os da configuração mínima, os tempos tendem a ser maiores. Para medir no seu computador, use o botão **Benchmark** da tela Configurações.
 
 | Etapa | Direto (Windows) | Docker |
 |---|---|---|
