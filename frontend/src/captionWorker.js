@@ -8,10 +8,14 @@ const TAREFA = '<DETAILED_CAPTION>';
 
 const INSTRUCAO_VLM = "Describe this image in one or two detailed sentences. Start directly with the main subject, never with 'In this image'.";
 
-// Varios modelos comecam a legenda com "In this image we/I can see" ou "In the image there is", mesmo quando
-// a instrucao pede o contrario. O prefixo nao descreve nada, entao e removido de qualquer modelo; se a
-// legenda nao comeca assim, nada muda.
-const PREFIXO = /^in (?:this|the) (?:image|picture|photo)\s*,?\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))\s+/i;
+// Varios modelos abrem a legenda falando da propria imagem, mesmo quando a instrucao pede o contrario:
+// "In this image we can see...", "This image shows (a picture of)...", "The image is a...". Essa abertura nao
+// descreve nada, entao e removida de qualquer modelo; se a legenda nao comeca assim, nada muda.
+const IMAGEM = '(?:image|picture|photo|photograph)';
+const PREFIXO = new RegExp(
+  `^(?:in (?:this|the) ${IMAGEM}\\s*,?\\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))` +
+  `|(?:this|the) ${IMAGEM} (?:(?:shows|features|depicts|displays|presents|contains|captures)(?! (?:that|how)\\b)|is of|is(?= an? )))` +
+  `\\s+(?:an? ${IMAGEM} of\\s+)?`, 'i');
 function limparPrefixo(legenda) {
   const limpa = legenda.trim().replace(PREFIXO, '');
   return limpa ? limpa[0].toUpperCase() + limpa.slice(1) : legenda;
