@@ -189,6 +189,16 @@ cd descritor-imagens
 powershell .\iniciar.ps1
 ```
 
+> **Erro "a execução de scripts foi desabilitada neste sistema"?** Esses comandos dependem da política de execução de scripts do Windows:
+> - A política `RemoteSigned` (comum em computadores de desenvolvimento) permite rodar os scripts, e um projeto baixado com `git clone` também não tem problema.
+> - Num Windows recém-instalado, a política padrão costuma ser `Restricted`, e o PowerShell recusa qualquer script. Isso vale tanto para a opção do PowerShell quanto para a do cmd.
+> - O erro também acontece se o projeto vier de um `.zip` baixado pelo navegador.
+>
+> Nesses casos, use o comando alternativo abaixo. Ele funciona no PowerShell e no cmd, libera o script só nessa execução e não altera nenhuma configuração do Windows:
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
+> ```
+
 Linux/macOS:
 ```bash
 git clone https://github.com/vitorjacksonxavier/descritor-imagens.git
@@ -224,6 +234,8 @@ npm start
 ### Desinstalação
 
 Os scripts removem tudo o que a instalação criou, mas **mantêm o código-fonte** e **não alteram** o Python, o Node ou o Docker. Antes de remover, listam o que vai ser apagado e pedem confirmação (`-Sim` no Windows ou `--sim` no Linux/macOS pula a pergunta).
+
+No Windows, se aparecer o erro *"a execução de scripts foi desabilitada neste sistema"*, use o comando alternativo explicado na [Opção B](#opção-b--instalação-direta), trocando o nome do script: `powershell -ExecutionPolicy Bypass -File .\desinstalar.ps1` ou `powershell -ExecutionPolicy Bypass -File .\desinstalar-docker.ps1`.
 
 > **Atenção:** o banco de dados, com as imagens, as descrições e os áudios gravados, também é apagado.
 
