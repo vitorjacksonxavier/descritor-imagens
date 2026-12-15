@@ -9,7 +9,7 @@ export const PADRAO = {
   traducao: { modelo: 'Xenova/nllb-200-distilled-600M', dtype: 'q8' },
   voz: { modelo: 'facebook/mms-tts-por', dtype: 'fp32' },
   embeddings: { modelo: 'Xenova/paraphrase-multilingual-MiniLM-L12-v2', dtype: 'q8' },
-  llm: { modelo: 'onnx-community/Qwen2.5-1.5B-Instruct', dtype: 'q4' },
+  llm: { modelo: 'onnx-community/Qwen3.5-4B-ONNX', dtype: 'q4' },
 };
 export const TIPOS = Object.keys(PADRAO);
 export const DTYPES = ['fp32', 'fp16', 'q8', 'int8', 'uint8', 'q4', 'q4f16', 'bnb4'];

@@ -1,6 +1,6 @@
 // Aba 3: perguntas sobre o banco de imagens (RAG). O assistente tambem exclui imagens quando pedido.
 import { useState } from 'react';
-import { perguntar, falar } from '../api.js';
+import { perguntar, falar, acompanharModelos } from '../api.js';
 
 const EXEMPLOS = ['Tem alguma foto com montanhas?', 'Quais imagens são azuis?', 'O que tem na imagem 4?', 'Exclua a imagem do objeto azul'];
 
@@ -8,11 +8,13 @@ export default function Assistente() {
   const [pergunta, setPergunta] = useState('');
   const [conversa, setConversa] = useState([]);
   const [ocupado, setOcupado] = useState(false);
+  const [status, setStatus] = useState(''); // download ou carga do modelo
 
   async function enviar(texto) {
     if (!texto.trim()) return;
     setOcupado(true);
     setPergunta('');
+    const parar = acompanharModelos(setStatus);
     const t = performance.now();
     try {
       const r = await perguntar(texto);
@@ -20,6 +22,8 @@ export default function Assistente() {
     } catch (erro) {
       setConversa((c) => [{ pergunta: texto, resposta: `Erro: ${erro.message}`, fontes: [] }, ...c]);
     } finally {
+      parar();
+      setStatus('');
       setOcupado(false);
     }
   }
@@ -39,6 +43,8 @@ export default function Assistente() {
       <div className="exemplos">
         {EXEMPLOS.map((e) => <button key={e} className="leve" onClick={() => enviar(e)} disabled={ocupado}>{e}</button>)}
       </div>
+
+      {ocupado && <p className="status">{status || 'Procurando nas imagens e escrevendo a resposta...'}</p>}
 
       {conversa.map((item, i) => (
         <div key={i} className="bloco">

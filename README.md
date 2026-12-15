@@ -40,7 +40,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 │ server.js     rotas; serve o build do React e /data       │
 │ tradutor.js   NLLB-200 (EN → PT)        ─┐                │
 │ embeddings.js MiniLM multilíngue         ├ Transformers.js│
-│ assistente.js RAG + ferramenta (Qwen2.5) ─┘  (CPU)        │
+│ assistente.js RAG + ferramenta (Qwen3.5) ─┘  (CPU)        │
 │ configuracao.js / modelos.js  modelos escolhidos e cache  │
 │ benchmark.js  teste de tempo e resultado de cada modelo   │
 │ db.js         SQLite (node:sqlite) + arquivos em data/    │
@@ -78,12 +78,12 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 1. **Indexação.** Ao gravar uma imagem, o texto `descrição PT + legenda EN` vira um vetor de 384 dimensões (MiniLM multilíngue), guardado no SQLite.
 2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e fica com as 5 mais parecidas acima de 0,30. Imagens citadas pelo número (*"imagem 4"*) entram sempre. Se nada for recuperado, a resposta é *"Não encontrei..."* sem chamar o LLM (evita respostas inventadas).
-3. **Geração aumentada.** O prompt do Qwen2.5-1.5B-Instruct recebe essas descrições (número e descrição) e regras explícitas. Um modelo de 1,5B erra mais quando um único prompt tenta responder perguntas **e** decidir exclusões, então há **dois prompts**:
-   - **Pergunta:** regras passo a passo (ler cada descrição, considerar sinônimos como *cão = cachorro*, citar o número da imagem, só dizer que não encontrou se nada combinar). Vai **sem** a ferramenta, então uma pergunta nunca exclui nada.
-   - **Pedido de exclusão** (o texto contém *excluir, apagar, remover, deletar* ou *eliminar*): vai **com** a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo, e com a lista dos números válidos. **Quem escolhe quais imagens excluir continua sendo o LLM.**
+3. **Geração aumentada.** O prompt do Qwen3.5-4B recebe essas descrições (número e descrição). Há **dois prompts**, porque um LLM pequeno erra mais quando um único prompt tenta responder perguntas **e** decidir exclusões:
+   - **Pergunta:** responder só com as descrições listadas, citar o número da imagem, dizer que não encontrou se nenhuma servir e avisar quando a descrição não informa o detalhe pedido. Vai **sem** a ferramenta, então uma pergunta nunca exclui nada.
+   - **Pedido de exclusão** (o texto contém *excluir, apagar, remover, deletar* ou *eliminar*): vai **com** a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo, e com a lista dos números válidos. **Quem escolhe quais imagens excluir é o LLM.**
 
-   Num conjunto de 14 casos de teste (perguntas com sinônimos, perguntas sem resposta e pedidos de exclusão), essa separação subiu os acertos de cerca de metade para **13 de 14**, e as respostas ficaram ~30% mais rápidas. A data de gravação saiu do prompt porque, nos testes, só atrapalhava o modelo.
-4. **Ação.** Se o modelo responde com `<tool_call>{"name":"excluir_imagens", ...}</tool_call>`, o Node confere se os ids estavam entre as imagens recuperadas (proteção contra exclusões indevidas) e exclui o registro, a imagem e o áudio. Senão, devolve a resposta em texto.
+   O assistente lê o **texto** das descrições, não a imagem: se a legenda não fala do céu, ele não sabe a cor do céu. Um número que não existe no banco (*"imagem 50"*) é respondido direto, sem chamar o LLM.
+4. **Ação.** Se o modelo responde com uma chamada `<tool_call>` para `excluir_imagens` (o formato do Qwen3.5 e o formato JSON do Qwen2.5 são aceitos), o Node confere se os ids estavam entre as imagens recuperadas (proteção contra exclusões indevidas) e exclui o registro, a imagem e o áudio. Senão, devolve a resposta em texto.
 5. A tela mostra a resposta, as **imagens consultadas** com a similaridade e um botão **Ouvir** (TTS).
 
 ---
@@ -96,7 +96,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 | Tradução EN → PT | NLLB-200-distilled-600M (q8) | Node, Transformers.js | ~870 MB | https://huggingface.co/Xenova/nllb-200-distilled-600M |
 | Síntese de voz (text-to-speech) | MMS-TTS Português (VITS) | Python/Flask, PyTorch CPU | ~140 MB | https://huggingface.co/facebook/mms-tts-por |
 | Embeddings | paraphrase-multilingual-MiniLM-L12-v2 (q8) | Node, Transformers.js | ~130 MB | https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2 |
-| LLM (RAG e ferramenta) | Qwen2.5-1.5B-Instruct (q4) | Node, Transformers.js | ~1,7 GB | https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct |
+| LLM (RAG e ferramenta) | Qwen3.5-4B (q4) | Node, Transformers.js | ~3,1 GB | https://huggingface.co/onnx-community/Qwen3.5-4B-ONNX |
 
 **Por que esses modelos.**
 - Todos têm versão quantizada (q8/q4), cabem com folga em 16 GB de RAM e respondem em poucos segundos sem GPU.
@@ -116,7 +116,15 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
   - Um VLM pequeno não obedece direito ao *"uma ou duas frases"* da instrução e às vezes continua escrevendo até o limite de tokens, terminando com uma frase pela metade. Por isso a geração **para sozinha ao fim da 3ª frase completa** (critério de parada `ParaNoFimDaFrase`, em `frontend/src/captionWorker.js`), com um limite de 160 tokens só como rede de segurança. Isso também deixa a legenda mais rápida.
 - O NLLB traduz bem EN → PT. A tradução é feita **frase a frase**: com várias frases de uma vez, o NLLB às vezes omite a última.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
-- O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
+- O **Qwen3.5-4B** foi escolhido por teste: 42 casos com os mesmos prompts (perguntas com sinônimos, perguntas sem resposta e exclusões). Ele é o mais lento, mas foi o único que não escolheu nenhuma imagem errada para excluir:
+
+  | LLM (q4) | Perguntas | Exclusões | Exclusões com imagem errada | Tempo médio |
+  |---|---|---|---|---|
+  | **Qwen3.5-4B** (padrão) | 28 de 29 | 13 de 13 | 0 | 13,9 s |
+  | Qwen3.5-2B | 27 de 29 | 10 de 13 | 3 | 6,3 s |
+  | Qwen2.5-1.5B-Instruct | 15 de 29 | 9 de 13 | 3 | 3,7 s |
+
+  Num PC mais modesto, o `onnx-community/Qwen3.5-2B-ONNX` é a opção mais rápida. O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
 
 ---
 
@@ -144,7 +152,7 @@ Há duas formas de rodar a aplicação. Escolha **uma**:
 | Como obter o código | `git clone` ou **Download ZIP** no GitHub (não precisa de Git) | `git clone` |
 | Quando usar | Para usar a aplicação | Para desenvolver ou se não puder usar o Docker |
 
-Na primeira execução os modelos (~3,5 GB no total) são baixados do Hugging Face, então é preciso internet. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
+Na primeira execução os modelos (~4,9 GB no total) são baixados do Hugging Face, então é preciso internet. O Assistente mostra o andamento do download do LLM. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
 
 ### Requisitos de hardware e software
 
@@ -155,15 +163,15 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | CPU | 4 núcleos x86-64 com AVX2 (Intel Core i3 12ª geração, AMD Ryzen 3 5000) | 6 núcleos ou mais (Intel Core i5 12ª geração, AMD Ryzen 5 5000/7000) |
 | GPU | Não é necessária (tudo roda na CPU) | — |
 | Navegador | Chrome, Edge ou Firefox recentes (WebAssembly e Web Workers) | Chrome ou Edge |
-| Internet | Só na primeira execução (download de ~3,5 GB de modelos) | Banda larga |
+| Internet | Só na primeira execução (download de ~4,9 GB de modelos) | Banda larga |
 
 **Docker (Opção A)**
 
 | | **Mínimo** | **Desejável** |
 |---|---|---|
 | RAM do computador | 16 GB | 32 GB |
-| RAM liberada ao Docker | **10 GB** (o container `app` usa até ~7,4 GB e o `tts` ~0,6 GB) | 12 GB ou mais |
-| Disco | 10 GB livres (imagens ~3,8 GB + modelos ~3,5 GB + folga) | SSD com 20 GB livres |
+| RAM liberada ao Docker | **10 GB** (o container `app` usa até ~7,6 GB e o `tts` ~0,6 GB) | 12 GB ou mais |
+| Disco | 12 GB livres (imagens ~3,8 GB + modelos ~4,9 GB + folga) | SSD com 20 GB livres |
 | Software | **Só** o Docker Desktop 4.x (Windows/macOS) ou Docker Engine 24+ com Compose v2 (Linux). Node.js e Python **não** são necessários. | Versão mais recente |
 
 > **Windows:** o Docker Desktop (WSL 2) usa, por padrão, só metade da RAM (8 GB num PC de 16 GB), o que não basta. Crie o arquivo `%UserProfile%\.wslconfig` com:
@@ -177,8 +185,8 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 
 | | **Mínimo** | **Desejável** |
 |---|---|---|
-| RAM do computador | 16 GB (backend Node ~5,3 GB + voz ~0,6 GB + aba do navegador ~1,5 GB) | 32 GB |
-| Disco | 6 GB livres (dependências ~2,2 GB + modelos ~3,5 GB) | SSD com 15 GB livres |
+| RAM do computador | 16 GB (backend Node ~5,5 GB + voz ~0,6 GB + aba do navegador ~1,5 GB) | 32 GB |
+| Disco | 8 GB livres (dependências ~2,2 GB + modelos ~4,9 GB) | SSD com 15 GB livres |
 | Node.js | 22.13 (traz o `node:sqlite`) | 24 LTS |
 | Python | 3.10 | 3.12 ou 3.13 |
 | Git | Qualquer versão recente | — |
@@ -377,8 +385,8 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 |---|---|
 | Imagem de um lago ao pôr do sol | **Legenda:** *Water, mountains, trees and the sun.*<br>**Tradução:** *Água, montanhas, árvores e sol.*<br>**Áudio:** WAV em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
-| Pergunta *"Tem alguma foto com montanhas?"* | *Sim, a imagem 3 mostra montanhas.* (imagens consultadas: 7, similaridade 0,579, e 3, similaridade 0,428) |
-| Pergunta *"Tem alguma foto de cachorro?"*, com uma imagem descrita como *"Um cão marrom correndo na areia da praia"* | *Sim, a imagem 1 mostra um cão correndo na areia da praia.* (teste do Benchmark) |
+| Pergunta *"Tem alguma foto com montanhas?"* | *Sim, tanto a imagem 3 quanto a imagem 7 mostram montanhas.* (imagens consultadas: 7, similaridade 0,579, e 3, similaridade 0,428) |
+| Pergunta *"Tem alguma foto de cachorro?"*, com uma imagem descrita como *"Um cão marrom correndo na areia da praia"* | *Sim, a imagem 1 mostra um cão marrom correndo na areia da praia.* (teste do Benchmark) |
 | Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 5.* A imagem some da Galeria |
 
 ### Evidências de funcionamento
@@ -403,11 +411,11 @@ Máquina do teste: **AMD Ryzen 9 5900XT** (16 núcleos), **64 GB de RAM**, sem u
 | Tradução de uma frase (NLLB-200 q8) | ~6 s | ~4 s |
 | Síntese de voz de uma frase (MMS-TTS) | ~1 s | ~1 s |
 | Embeddings de uma frase (MiniLM q8) | 0,02 s | 0,02 s |
-| Resposta do assistente (RAG + Qwen2.5-1.5B q4) | 3 a 10 s | 5 a 16 s |
+| Resposta do assistente (RAG + Qwen3.5-4B q4) | não medido | 8 a 26 s |
 
 A primeira chamada de cada etapa é mais lenta porque carrega o modelo na memória. Depois disso, ele fica carregado.
 
-**Memória RAM** com todos os modelos carregados: backend Node ~5,3 GB (direto) ou até ~7,4 GB (container, por causa do ajuste de alocação descrito na seção 8), serviço de voz ~0,6 GB e aba do navegador ~1,5 GB (o SmolVLM-500M usa ~1,4 GB). Cabe num PC de 16 GB.
+**Memória RAM** com todos os modelos carregados: backend Node ~5,5 GB (direto, estimado) ou até ~7,6 GB (container, por causa do ajuste de alocação descrito na seção 8), serviço de voz ~0,6 GB e aba do navegador ~1,5 GB (o SmolVLM-500M usa ~1,4 GB). Cabe num PC de 16 GB.
 
 ---
 
@@ -456,7 +464,8 @@ descritor-imagens/
 
 ## 10. Limitações e melhorias futuras
 
-- O LLM de 1,5B ainda erra em casos limítrofes: por exemplo, não reconhece um *lago* numa imagem descrita só como *"Água, montanhas, árvores e sol"*. Modelos maiores, testáveis na tela Configurações, ou a busca híbrida (palavras-chave + vetores) melhorariam isso.
+- O assistente só conhece o que está na descrição gravada e só lê as 5 imagens mais parecidas com a pergunta. Com muitas imagens no banco, uma pergunta de detalhe (*"qual a cor do céu na imagem do polvo?"*) pode não trazer a imagem certa; citar o número dela (*"imagem 4"*) resolve. Uma busca híbrida (palavras-chave + vetores) melhoraria isso.
+- O LLM padrão leva de 8 a 26 s por resposta no computador de teste e tende a demorar mais em PCs modestos.
 - O assistente exclui sem pedir confirmação. Um próximo passo é devolver uma ação pendente para o usuário confirmar.
 - A legenda descreve a cena, mas não lê textos da imagem (um OCR poderia ser incluído).
 - Possíveis evoluções:

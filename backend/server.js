@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { PORTA, PASTA_DADOS, PASTA_FRONTEND } from './config.js';
 import { inserirImagem, listarImagens, excluirImagem, listarTextos, atualizarEmbedding, PASTA_IMAGENS, PASTA_AUDIOS } from './db.js';
 import { lerConfig, salvarConfig, validarItem, PADRAO, DTYPES, TIPOS } from './configuracao.js';
-import { liberarInativos } from './modelos.js';
+import { liberarInativos, modelosCarregando } from './modelos.js';
 import { executarBenchmark } from './benchmark.js';
 import { traduzir } from './tradutor.js';
 import { gerarEmbedding } from './embeddings.js';
@@ -74,6 +74,9 @@ app.delete('/api/imagens/:id', (req, res) => {
 app.post('/api/assistente', rota(async (req, res) => {
   res.json(await perguntar(textoObrigatorio(req.body.pergunta)));
 }));
+
+// Progresso do download/carga dos modelos (a tela consulta enquanto espera uma resposta).
+app.get('/api/modelos/carregando', (_req, res) => res.json(modelosCarregando()));
 
 // Configuracao dos modelos (tela Configuracoes).
 app.get('/api/config', (_req, res) => res.json({ atual: lerConfig(), padrao: PADRAO, dtypes: DTYPES }));

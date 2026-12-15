@@ -4,6 +4,16 @@ import { lerConfig } from './configuracao.js';
 
 const cache = new Map(); // "tipo|modelo|dtype" -> Promise do modelo
 
+// Modelos sendo carregados agora: nome -> (arquivo -> { loaded, total }). A tela consulta para avisar o usuario.
+const carregando = new Map();
+
+// [{ modelo, baixando, baixado, total }] (bytes). Arquivo ja em disco so informa 100%: nao conta como download.
+export const modelosCarregando = () => [...carregando].map(([modelo, arquivos]) => {
+  const lista = [...arquivos.values()];
+  const soma = (campo) => lista.reduce((t, a) => t + a[campo], 0);
+  return { modelo, baixando: lista.some((a) => a.loaded < a.total), baixado: soma('loaded'), total: soma('total') };
+});
+
 const chave = (tipo, cfg) => `${tipo}|${cfg.modelo}|${cfg.dtype}`;
 
 // Opcoes comuns do Transformers.js: so CPU, sem "memory arena" (economiza ~1,5 GB) e com
@@ -12,13 +22,17 @@ const THREADS = Number(process.env.THREADS_CPU ?? 4);
 export const opcoes = (cfg) => ({
   dtype: cfg.dtype,
   device: 'cpu',
+  progress_callback: (p) => {
+    if (p.status === 'progress' && p.total) carregando.get(p.name)?.set(p.file, { loaded: p.loaded, total: p.total });
+  },
   session_options: { enableCpuMemArena: false, ...(THREADS > 0 && { intraOpNumThreads: THREADS }) },
 });
 
 export function obterModelo(tipo, cfg, criar) {
   const k = chave(tipo, cfg);
   if (!cache.has(k)) {
-    const promessa = criar();
+    carregando.set(cfg.modelo, new Map());
+    const promessa = criar().finally(() => carregando.delete(cfg.modelo));
     promessa.catch(() => cache.delete(k)); // falhou (ex.: modelo inexistente): permite tentar de novo
     cache.set(k, promessa);
   }
