@@ -97,8 +97,18 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 **Por que esses modelos.**
 - Todos têm versão quantizada (q8/q4), cabem com folga em 16 GB de RAM e respondem em poucos segundos sem GPU.
 - O Florence-2 gera descrições mais ricas que modelos clássicos como o ViT-GPT2, e isso melhora o RAG.
-  - O Florence-2 tem um hábito vindo do treino: quase toda legenda detalhada começa com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente quando o modelo de legenda é da família Florence-2** (`limparFlorence`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*.
-  - Qualquer outro modelo escolhido na tela Configurações tem a legenda usada exatamente como foi gerada.
+  - O Florence-2 tem um hábito vindo do treino: quase toda legenda detalhada começa com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente nos fluxos do Florence-2 e do SmolVLM**, que têm o mesmo hábito (`limparPrefixo`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*.
+  - Os demais modelos escolhidos na tela Configurações (pipeline `image-to-text` genérico) têm a legenda usada exatamente como foi gerada.
+- **Alternativa de legenda: SmolVLM (VLM).** Um VLM (*Vision-Language Model*, modelo de visão e linguagem) recebe a imagem **e uma instrução em texto**; aqui, *"descreva a imagem em uma ou duas frases"*. A tela Configurações aceita `HuggingFaceTB/SmolVLM-256M-Instruct` e `HuggingFaceTB/SmolVLM-500M-Instruct`, que rodam no navegador com o Transformers.js. Num teste com uma única imagem (a do lago), no navegador e só na CPU:
+
+  | Modelo (q8) | Download | Carga (1ª vez) | Execução | Legenda |
+  |---|---|---|---|---|
+  | Florence-2-base-ft (padrão) | ~270 MB | ~2 s | 9,3 s | *The water, grass, trees, mountains and the sun in the sky.* |
+  | SmolVLM-256M-Instruct | ~260 MB | ~18 s | 7,4 s | Descrição longa e rica, com alguns detalhes inventados (*"o chão está coberto de neve"*) |
+  | SmolVLM-500M-Instruct | ~510 MB | ~32 s | 6,3 s | *Water, mountains, trees and the sun.* |
+
+  A carga da 1ª vez inclui o download. É uma comparação de referência, não uma medição científica. O padrão continua sendo o Florence-2, e cada pessoa pode medir com as próprias imagens pelo botão **Benchmark**.
+  - No Hugging Face, o Florence-2 e o SmolVLM estão na categoria *image-text-to-text*, porque também recebem texto. Na aplicação, os dois cumprem a mesma função *image-to-text*: entra uma imagem, sai uma legenda.
 - O NLLB traduz bem EN → PT.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
 - O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).

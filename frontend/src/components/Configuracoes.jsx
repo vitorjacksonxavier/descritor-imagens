@@ -5,7 +5,7 @@ import { gerarLegenda } from '../legenda.js';
 
 const MODELOS = [
   { tipo: 'legenda', nome: 'Legenda da imagem', onde: 'Navegador (Transformers.js, CPU)',
-    dica: 'Florence-2 ou qualquer modelo image-to-text com ONNX. Ex.: onnx-community/Florence-2-large-ft, Xenova/vit-gpt2-image-captioning' },
+    dica: 'Florence-2, SmolVLM (VLM) ou qualquer modelo image-to-text com ONNX. Ex.: onnx-community/Florence-2-large-ft, HuggingFaceTB/SmolVLM-256M-Instruct, HuggingFaceTB/SmolVLM-500M-Instruct' },
   { tipo: 'traducao', nome: 'Tradução EN → PT', onde: 'Node.js (Transformers.js, CPU)',
     dica: 'Famílias NLLB, M2M100 ou mBART com ONNX. Ex.: Xenova/m2m100_418M' },
   { tipo: 'voz', nome: 'Síntese de voz', onde: 'Python/Flask (PyTorch, CPU)',

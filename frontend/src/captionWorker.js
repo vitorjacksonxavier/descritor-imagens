@@ -1,15 +1,19 @@
 // Web Worker: gera a legenda da imagem NO NAVEGADOR com Transformers.js.
 // Roda em segundo plano (a tela nao trava) e somente na CPU (WebAssembly).
-// O modelo vem da tela Configuracoes: Florence-2 usa o fluxo proprio; os demais, o pipeline image-to-text.
-import { AutoProcessor, Florence2ForConditionalGeneration, RawImage, pipeline } from '@huggingface/transformers';
+// O modelo vem da tela Configuracoes. Tres fluxos: Florence-2 (tarefa <DETAILED_CAPTION>), SmolVLM (VLM que
+// recebe uma instrucao em texto) e, para os demais, o pipeline image-to-text.
+import { AutoModelForImageTextToText, AutoProcessor, Florence2ForConditionalGeneration, RawImage, pipeline } from '@huggingface/transformers';
 
 const TAREFA = '<DETAILED_CAPTION>';
 
-// Habito do Florence-2: quase toda legenda detalhada comeca com "In this image we/I can see".
-// O prefixo nao descreve nada, entao e removido (so no fluxo do Florence-2; outros modelos ficam intactos).
-const PREFIXO_FLORENCE = /^in this (?:image|picture|photo)\s*,?\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))\s+/i;
-function limparFlorence(legenda) {
-  const limpa = legenda.replace(PREFIXO_FLORENCE, '');
+const INSTRUCAO_VLM = "Describe this image in one or two detailed sentences. Start directly with the main subject, never with 'In this image'.";
+
+// Habito do Florence-2 e do SmolVLM (treinados com dados parecidos): a legenda comeca com "In this image
+// we/I can see" ou "In the image there is". O prefixo nao descreve nada, entao e removido, mas so nesses
+// dois fluxos; os modelos do pipeline generico ficam intactos.
+const PREFIXO = /^in (?:this|the) (?:image|picture|photo)\s*,?\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))\s+/i;
+function limparPrefixo(legenda) {
+  const limpa = legenda.trim().replace(PREFIXO, '');
   return limpa ? limpa[0].toUpperCase() + limpa.slice(1) : legenda;
 }
 let atual = { chave: null, promessa: null };
@@ -29,7 +33,27 @@ async function criar({ modelo, dtype }) {
         const entradas = await processador(imagem, TAREFA);
         const ids = await m.generate({ ...entradas, max_new_tokens: 100 });
         const texto = processador.batch_decode(ids, { skip_special_tokens: false })[0];
-        return limparFlorence(processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA].trim());
+        return limparPrefixo(processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA]);
+      },
+    };
+  }
+  if (/smolvlm/i.test(modelo)) {
+    const [m, processador] = await Promise.all([
+      // embed_tokens em fp32, como na documentacao do SmolVLM; o dtype escolhido vale para o resto
+      AutoModelForImageTextToText.from_pretrained(modelo, { ...opcoes, dtype: { embed_tokens: 'fp32', vision_encoder: dtype, decoder_model_merged: dtype } }),
+      AutoProcessor.from_pretrained(modelo),
+    ]);
+    const prompt = processador.apply_chat_template(
+      [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: INSTRUCAO_VLM }] }],
+      { add_generation_prompt: true },
+    );
+    return {
+      descartar: () => m.dispose(),
+      async legendar(imagem) {
+        const entradas = await processador(prompt, [imagem], { do_image_splitting: false });
+        const ids = await m.generate({ ...entradas, max_new_tokens: 100, do_sample: false });
+        const novos = ids.slice(null, [entradas.input_ids.dims.at(-1), null]); // so o texto gerado
+        return limparPrefixo(processador.batch_decode(novos, { skip_special_tokens: true })[0]);
       },
     };
   }
