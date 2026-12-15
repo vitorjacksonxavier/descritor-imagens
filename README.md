@@ -18,7 +18,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 2. O **backend Node.js** traduz a legenda do inglês para o português.
 3. O **serviço Python/Flask** sintetiza a voz em português.
 4. Imagem, legenda, tradução, áudio e um vetor semântico (embedding) são gravados num **banco SQLite**.
-5. Na aba **Assistente**, o usuário faz perguntas em linguagem natural. O sistema **recupera** as imagens mais relacionadas (RAG) e um LLM local responde com base nelas. Pedidos como *"exclua a imagem do objeto azul"* fazem o LLM **chamar a ferramenta** `excluir_imagens`.
+5. Na aba **Assistente**, o usuário faz perguntas em linguagem natural. O sistema **recupera** as imagens mais relacionadas (RAG) e um LLM local responde com base nelas. O assistente usa o **histórico da conversa** (as 2 últimas trocas), então dá para continuar o assunto: depois de *"Qual o tamanho do polvo?"*, ele entende *"Ele é grande?"*. Pedidos como *"exclua a imagem do objeto azul"* fazem o LLM **chamar a ferramenta** `excluir_imagens`.
 
 > A legenda é gerada em inglês porque os melhores modelos públicos de legenda são treinados em inglês (o padrão da área). A tradução é sempre EN → PT.
 
@@ -369,7 +369,7 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 
 1. **Descrever.** Escolha uma imagem e clique em *Gerar descrição, tradução e áudio*. Aparecem a legenda em inglês, a tradução e o player de áudio, e a imagem é gravada no banco.
 2. **Galeria.** Mostra as imagens do banco com as descrições e o áudio. O botão *Excluir* remove uma imagem manualmente.
-3. **Assistente.** Faça perguntas (*"Tem alguma foto com montanhas?"*) ou peça ações (*"Exclua a imagem do objeto azul"*). Use *Ouvir* para escutar a resposta.
+3. **Assistente.** Faça perguntas (*"Tem alguma foto com montanhas?"*) ou peça ações (*"Exclua a imagem do objeto azul"*). Você pode continuar o assunto (*"Há imagem de cachorro?"* e depois *"Qual a cor dele?"*): o assistente leva em conta o histórico da conversa, isto é, as 2 últimas perguntas e respostas. Para excluir, diga sempre o número ou descreva a imagem. Use *Ouvir* para escutar a resposta.
 4. **Configurações.** Mostra o modelo de cada etapa (legenda, tradução, voz, embeddings e LLM) e a precisão (`dtype`: fp32, q8, q4...). Os modelos evoluem rápido e os computadores também, então qualquer modelo público compatível do Hugging Face pode ser informado no formato `autor/nome`.
    - **Benchmark**, ao lado de cada modelo, testa o modelo digitado **antes de salvar**. Mostra o tempo de **carga** e de **execução** em segundos e o **resultado**: a legenda de uma imagem, a tradução de uma frase fixa, o áudio gerado, a similaridade entre frases parecidas e diferentes, ou, no LLM, uma resposta e um pedido de exclusão, indicando se a ferramenta foi chamada (✔/✘).
    - **Salvar configuração** passa a usar os modelos escolhidos. Ao trocar o modelo de embeddings, o banco é reindexado. **Restaurar padrões** volta aos modelos testados deste README.
