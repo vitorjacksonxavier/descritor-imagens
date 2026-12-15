@@ -5,7 +5,7 @@ import path from 'node:path';
 import { PASTA_DADOS } from './config.js';
 
 export const PADRAO = {
-  legenda: { modelo: 'onnx-community/Florence-2-base-ft', dtype: 'q8' },
+  legenda: { modelo: 'HuggingFaceTB/SmolVLM-500M-Instruct', dtype: 'q8' },
   traducao: { modelo: 'Xenova/nllb-200-distilled-600M', dtype: 'q8' },
   voz: { modelo: 'facebook/mms-tts-por', dtype: 'fp32' },
   embeddings: { modelo: 'Xenova/paraphrase-multilingual-MiniLM-L12-v2', dtype: 'q8' },

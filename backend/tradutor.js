@@ -15,8 +15,14 @@ function idiomas(modelo) {
 export const carregarTradutor = (cfg = lerConfig().traducao) =>
   obterModelo('traducao', cfg, () => pipeline('translation', cfg.modelo, opcoes(cfg)));
 
+// Traduz frase a frase: com varias frases de uma vez, o NLLB as vezes omite a ultima.
 export async function traduzir(textoIngles, cfg = lerConfig().traducao) {
   const tradutor = await carregarTradutor(cfg);
-  const [saida] = await tradutor(textoIngles, { ...idiomas(cfg.modelo), max_new_tokens: 256 });
-  return saida.translation_text;
+  const frases = textoIngles.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+  const traduzidas = [];
+  for (const frase of frases) {
+    const [saida] = await tradutor(frase, { ...idiomas(cfg.modelo), max_new_tokens: 256 });
+    traduzidas.push(saida.translation_text);
+  }
+  return traduzidas.join(' ');
 }

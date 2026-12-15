@@ -30,7 +30,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 ┌──────────────────────── Navegador ────────────────────────┐
 │ React (Vite)                                              │
 │  ├─ aba Descrever ── Web Worker + Transformers.js          │
-│  │                   Florence-2 (legenda, CPU/WebAssembly)│
+│  │                   SmolVLM (legenda, CPU/WebAssembly)   │
 │  ├─ aba Galeria                                           │
 │  ├─ aba Assistente                                        │
 │  └─ aba Configurações (modelos + benchmark)               │
@@ -88,7 +88,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 | Etapa | Modelo | Onde roda | Tamanho | Fonte |
 |---|---|---|---|---|
-| Legenda (image-to-text) | Florence-2-base-ft (q8), tarefa `<DETAILED_CAPTION>` | Navegador, Transformers.js, WebAssembly (CPU) | ~270 MB | https://huggingface.co/onnx-community/Florence-2-base-ft |
+| Legenda (image-to-text) | SmolVLM-500M-Instruct (q8), um VLM que recebe a imagem e uma instrução | Navegador, Transformers.js, WebAssembly (CPU) | ~650 MB | https://huggingface.co/HuggingFaceTB/SmolVLM-500M-Instruct |
 | Tradução EN → PT | NLLB-200-distilled-600M (q8) | Node, Transformers.js | ~870 MB | https://huggingface.co/Xenova/nllb-200-distilled-600M |
 | Síntese de voz (text-to-speech) | MMS-TTS Português (VITS) | Python/Flask, PyTorch CPU | ~140 MB | https://huggingface.co/facebook/mms-tts-por |
 | Embeddings | paraphrase-multilingual-MiniLM-L12-v2 (q8) | Node, Transformers.js | ~130 MB | https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2 |
@@ -96,20 +96,20 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 **Por que esses modelos.**
 - Todos têm versão quantizada (q8/q4), cabem com folga em 16 GB de RAM e respondem em poucos segundos sem GPU.
-- O Florence-2 gera descrições mais ricas que modelos clássicos como o ViT-GPT2, e isso melhora o RAG.
-  - O Florence-2 tem um hábito vindo do treino: quase toda legenda detalhada começa com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente nos fluxos do Florence-2 e do SmolVLM**, que têm o mesmo hábito (`limparPrefixo`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*.
-  - Os demais modelos escolhidos na tela Configurações (pipeline `image-to-text` genérico) têm a legenda usada exatamente como foi gerada.
-- **Alternativa de legenda: SmolVLM (VLM).** Um VLM (*Vision-Language Model*, modelo de visão e linguagem) recebe a imagem **e uma instrução em texto**; aqui, *"descreva a imagem em uma ou duas frases"*. A tela Configurações aceita `HuggingFaceTB/SmolVLM-256M-Instruct` e `HuggingFaceTB/SmolVLM-500M-Instruct`, que rodam no navegador com o Transformers.js. Num teste com uma única imagem (a do lago), no navegador e só na CPU:
+- A legenda usa o **SmolVLM-500M-Instruct**, um **VLM** (*Vision-Language Model*, modelo de visão e linguagem). Ele recebe a imagem **e uma instrução em texto**: aqui, *"descreva a imagem em uma ou duas frases, começando pelo assunto principal"*. Ele foi comparado, com as mesmas imagens, no navegador e só na CPU, com os outros modelos aceitos pela tela Configurações:
 
-  | Modelo (q8) | Download | Carga (1ª vez) | Execução | Legenda |
-  |---|---|---|---|---|
-  | Florence-2-base-ft (padrão) | ~270 MB | ~2 s | 9,3 s | *The water, grass, trees, mountains and the sun in the sky.* |
-  | SmolVLM-256M-Instruct | ~260 MB | ~18 s | 7,4 s | Descrição longa e rica, com alguns detalhes inventados (*"o chão está coberto de neve"*) |
-  | SmolVLM-500M-Instruct | ~510 MB | ~32 s | 6,3 s | *Water, mountains, trees and the sun.* |
+  | Modelo (q8) | Download | Execução | Exemplo de legenda |
+  |---|---|---|---|
+  | **SmolVLM-500M-Instruct** (padrão) | ~650 MB | **6 a 7 s** | *Water, mountains, trees and the sun.* |
+  | Florence-2-base-ft | ~270 MB | ~9 s | *The water, grass, trees, mountains and the sun in the sky.* |
+  | SmolVLM-256M-Instruct | ~260 MB | ~7 s | Descrições longas, às vezes com detalhes inventados |
+  | Florence-2-large-ft | ~830 MB | bem mais lento | — |
+  | ViT-GPT2 | ~250 MB | rápido | Frases curtas e genéricas |
 
-  A carga da 1ª vez inclui o download. É uma comparação de referência, não uma medição científica. O padrão continua sendo o Florence-2, e cada pessoa pode medir com as próprias imagens pelo botão **Benchmark**.
-  - No Hugging Face, o Florence-2 e o SmolVLM estão na categoria *image-text-to-text*, porque também recebem texto. Na aplicação, os dois cumprem a mesma função *image-to-text*: entra uma imagem, sai uma legenda.
-- O NLLB traduz bem EN → PT.
+  O SmolVLM-500M foi o mais rápido e deu descrições corretas e objetivas, mesmo baixando mais que o Florence-2. É uma comparação de referência, não uma medição científica: cada pessoa pode medir com as próprias imagens pelo botão **Benchmark**.
+  - No Hugging Face, o SmolVLM e o Florence-2 estão na categoria *image-text-to-text*, porque também recebem texto. Na aplicação, cumprem a função *image-to-text*: entra uma imagem, sai uma legenda.
+  - O SmolVLM e o Florence-2 têm um hábito vindo do treino: muitas legendas começam com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente nos fluxos desses dois modelos** (`limparPrefixo`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*. Os demais modelos (pipeline `image-to-text` genérico) têm a legenda usada exatamente como foi gerada.
+- O NLLB traduz bem EN → PT. A tradução é feita **frase a frase**: com várias frases de uma vez, o NLLB às vezes omite a última.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
 - O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
 
@@ -130,7 +130,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 ## 5. Instalação e execução
 
-Na primeira execução os modelos (~3 GB no total) são baixados do Hugging Face, então é preciso internet. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
+Na primeira execução os modelos (~3,5 GB no total) são baixados do Hugging Face, então é preciso internet. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
 
 ### Requisitos de hardware e software
 
@@ -141,7 +141,7 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | CPU | 4 núcleos x86-64 com AVX2 (Intel Core i3 12ª geração, AMD Ryzen 3 5000) | 6 núcleos ou mais (Intel Core i5 12ª geração, AMD Ryzen 5 5000/7000) |
 | GPU | Não é necessária (tudo roda na CPU) | — |
 | Navegador | Chrome, Edge ou Firefox recentes (WebAssembly e Web Workers) | Chrome ou Edge |
-| Internet | Só na primeira execução (download de ~3 GB de modelos) | Banda larga |
+| Internet | Só na primeira execução (download de ~3,5 GB de modelos) | Banda larga |
 
 **Docker (Opção A)**
 
@@ -149,7 +149,7 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 |---|---|---|
 | RAM do computador | 16 GB | 32 GB |
 | RAM liberada ao Docker | **10 GB** (o container `app` usa até ~7,4 GB e o `tts` ~0,6 GB) | 12 GB ou mais |
-| Disco | 10 GB livres (imagens ~3,8 GB + modelos ~3 GB + folga) | SSD com 20 GB livres |
+| Disco | 10 GB livres (imagens ~3,8 GB + modelos ~3,5 GB + folga) | SSD com 20 GB livres |
 | Software | Docker Desktop 4.x (Windows/macOS) ou Docker Engine 24+ com Compose v2 (Linux) | Versão mais recente |
 
 > **Windows:** o Docker Desktop (WSL 2) usa, por padrão, só metade da RAM (8 GB num PC de 16 GB), o que não basta. Crie o arquivo `%UserProfile%\.wslconfig` com:
@@ -163,8 +163,8 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 
 | | **Mínimo** | **Desejável** |
 |---|---|---|
-| RAM do computador | 16 GB (backend Node ~5,3 GB + voz ~0,6 GB + aba do navegador ~1 GB) | 32 GB |
-| Disco | 6 GB livres (dependências ~2,2 GB + modelos ~3 GB) | SSD com 15 GB livres |
+| RAM do computador | 16 GB (backend Node ~5,3 GB + voz ~0,6 GB + aba do navegador ~1,5 GB) | 32 GB |
+| Disco | 6 GB livres (dependências ~2,2 GB + modelos ~3,5 GB) | SSD com 15 GB livres |
 | Node.js | 22.13 (traz o `node:sqlite`) | 24 LTS |
 | Python | 3.10 | 3.12 ou 3.13 |
 | Sistema | Windows 10/11, Linux (glibc) ou macOS | Windows 11 ou Ubuntu 24.04 |
@@ -291,7 +291,7 @@ São removidos os containers `app` e `tts`, as imagens criadas pelo build e os v
 
 | Item | Como remover |
 |---|---|
-| Modelo de legenda (~270 MB), no cache do navegador | Apagar os dados do site `localhost:3000`. No Chrome/Edge: *Configurações → Privacidade → Dados de sites*. No Firefox: *Configurações → Privacidade → Cookies e dados de sites*. |
+| Modelo de legenda (~650 MB), no cache do navegador | Apagar os dados do site `localhost:3000`. No Chrome/Edge: *Configurações → Privacidade → Dados de sites*. No Firefox: *Configurações → Privacidade → Cookies e dados de sites*. |
 | Caches de download do pip e do npm (instalação direta) | `python -m pip cache purge` e `npm cache clean --force`. Esses caches são compartilhados com outros projetos. |
 | Cache de build e imagens base `node`/`python` (Docker) | `docker builder prune` e `docker image prune`. Esses comandos afetam também outros projetos do Docker. |
 
@@ -333,7 +333,7 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 
 | Entrada | Saída |
 |---|---|
-| Imagem de um lago ao pôr do sol | **Legenda:** *The water, grass, trees, mountains and the sun in the sky.*<br>**Tradução:** *A água, a grama, as árvores, as montanhas e o sol no céu.*<br>**Áudio:** WAV de 7 s em português |
+| Imagem de um lago ao pôr do sol | **Legenda:** *Water, mountains, trees and the sun.*<br>**Tradução:** *Água, montanhas, árvores e sol.*<br>**Áudio:** WAV em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
 | Pergunta *"Tem alguma foto com montanhas?"* | *A imagem 3 mostra a grama, as árvores, as montanhas e o sol no céu.* (fonte: imagem 3, similaridade 0,479) |
 | Pergunta *"Tem alguma foto de cachorro?"* | *Não encontrei fotos de cachorro no banco.* |
@@ -357,7 +357,7 @@ Máquina do teste: **AMD Ryzen 9 5900XT** (16 núcleos), **64 GB de RAM**, sem u
 
 | Etapa | Direto (Windows) | Docker |
 |---|---|---|
-| Legenda no navegador (Florence-2 q8, WebAssembly) | 8 a 11 s | 8 a 11 s |
+| Legenda no navegador (SmolVLM-500M q8, WebAssembly) | 6 a 7 s | 6 a 7 s |
 | Tradução de uma frase (NLLB-200 q8) | ~6 s | ~4 s |
 | Síntese de voz de uma frase (MMS-TTS) | ~1 s | ~1 s |
 | Embeddings de uma frase (MiniLM q8) | 0,02 s | 0,02 s |
@@ -365,7 +365,7 @@ Máquina do teste: **AMD Ryzen 9 5900XT** (16 núcleos), **64 GB de RAM**, sem u
 
 A primeira chamada de cada etapa é mais lenta porque carrega o modelo na memória. Depois disso, ele fica carregado.
 
-**Memória RAM** com todos os modelos carregados: backend Node ~5,3 GB (direto) ou até ~7,4 GB (container, por causa do ajuste de alocação descrito na seção 8), serviço de voz ~0,6 GB e aba do navegador ~1 GB. Cabe num PC de 16 GB.
+**Memória RAM** com todos os modelos carregados: backend Node ~5,3 GB (direto) ou até ~7,4 GB (container, por causa do ajuste de alocação descrito na seção 8), serviço de voz ~0,6 GB e aba do navegador ~1,5 GB (o SmolVLM-500M usa ~1,4 GB). Cabe num PC de 16 GB.
 
 ---
 
