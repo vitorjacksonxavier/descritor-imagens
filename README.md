@@ -134,7 +134,7 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | | **Mínimo** | **Desejável** |
 |---|---|---|
 | CPU | 4 núcleos x86-64 com AVX2 (Intel Core i3 12ª geração, AMD Ryzen 3 5000) | 6 núcleos ou mais (Intel Core i5 12ª geração, AMD Ryzen 5 5000/7000) |
-| GPU | Não usa (só CPU; gráficos integrados bastam) | — |
+| GPU | Não é necessária (tudo roda na CPU) | — |
 | Navegador | Chrome, Edge ou Firefox recentes (WebAssembly e Web Workers) | Chrome ou Edge |
 | Internet | Só na primeira execução (download de ~3 GB de modelos) | Banda larga |
 
