@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+header h1 { margin: 0; color: #0b5cad; }
+header p { margin: 4px 0 16px; color: #52606d; }
+nav { display: flex; gap: 8px; margin-bottom: 16px; }
+button { font: inherit; padding: 8px 16px; border: 0; border-radius: 6px; background: #0b5cad; color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+nav button { background: #dde5ee; color: #1d2733; }
+nav button.ativa { background: #0b5cad; color: #fff; }
+button.leve { background: #e8eef5; color: #0b5cad; padding: 4px 10px; }
+button.perigo { background: #c0392b; }
+.cartao { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px #0002; display: flex; flex-direction: column; gap: 10px; }
+.cartao img { max-width: 100%; border-radius: 6px; }
+.previa { max-height: 320px; object-fit: contain; align-self: flex-start; }
+.bloco { border-left: 4px solid #0b5cad; padding: 4px 12px; background: #f8fafc; }
+.bloco h3 { margin: 4px 0; font-size: 1rem; }
+.status { color: #8a5a00; }
+.dica { color: #52606d; font-size: .9rem; margin: 0; }
+.acao { color: #c0392b; font-weight: 600; }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.grade p { margin: 0; }
+form { display: flex; gap: 8px; }
+form input { flex: 1; padding: 8px; font: inherit; border: 1px solid #c5d0db; border-radius: 6px; }
+.exemplos { display: flex; flex-wrap: wrap; gap: 6px; }
+.fontes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.fontes figure { margin: 0; width: 120px; font-size: .75rem; }
+.fontes img { width: 120px; height: 90px; object-fit: cover; }
+audio { width: 100%; }

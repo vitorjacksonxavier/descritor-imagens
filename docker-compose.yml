@@ -1,0 +1,30 @@
+# Sobe a solucao completa: http://localhost:3000
+services:
+  tts:
+    build: ./tts-service
+    volumes:
+      - modelos:/modelos
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "3000:3000"
+    volumes:
+      - modelos:/app/modelos
+      - dados:/app/data
+    depends_on:
+      tts:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  modelos:
+  dados:
