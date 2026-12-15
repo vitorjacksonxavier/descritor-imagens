@@ -78,7 +78,11 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 1. **Indexação.** Ao gravar uma imagem, o texto `descrição PT + legenda EN` vira um vetor de 384 dimensões (MiniLM multilíngue), guardado no SQLite.
 2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e fica com as 5 mais parecidas acima de 0,30. Imagens citadas pelo número (*"imagem 4"*) entram sempre. Se nada for recuperado, a resposta é *"Não encontrei..."* sem chamar o LLM (evita respostas inventadas).
-3. **Geração aumentada.** O prompt do Qwen2.5-1.5B-Instruct recebe essas descrições (com id e data), a regra *"use somente as imagens listadas"* e a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo.
+3. **Geração aumentada.** O prompt do Qwen2.5-1.5B-Instruct recebe essas descrições (número e descrição) e regras explícitas. Um modelo de 1,5B erra mais quando um único prompt tenta responder perguntas **e** decidir exclusões, então há **dois prompts**:
+   - **Pergunta:** regras passo a passo (ler cada descrição, considerar sinônimos como *cão = cachorro*, citar o número da imagem, só dizer que não encontrou se nada combinar). Vai **sem** a ferramenta, então uma pergunta nunca exclui nada.
+   - **Pedido de exclusão** (o texto contém *excluir, apagar, remover, deletar* ou *eliminar*): vai **com** a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo, e com a lista dos números válidos. **Quem escolhe quais imagens excluir continua sendo o LLM.**
+
+   Num conjunto de 14 casos de teste (perguntas com sinônimos, perguntas sem resposta e pedidos de exclusão), essa separação subiu os acertos de cerca de metade para **13 de 14**, e as respostas ficaram ~30% mais rápidas. A data de gravação saiu do prompt porque, nos testes, só atrapalhava o modelo.
 4. **Ação.** Se o modelo responde com `<tool_call>{"name":"excluir_imagens", ...}</tool_call>`, o Node confere se os ids estavam entre as imagens recuperadas (proteção contra exclusões indevidas) e exclui o registro, a imagem e o áudio. Senão, devolve a resposta em texto.
 5. A tela mostra a resposta, as **imagens consultadas** com a similaridade e um botão **Ouvir** (TTS).
 
@@ -374,8 +378,8 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 |---|---|
 | Imagem de um lago ao pôr do sol | **Legenda:** *Water, mountains, trees and the sun.*<br>**Tradução:** *Água, montanhas, árvores e sol.*<br>**Áudio:** WAV em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
-| Pergunta *"Tem alguma foto com montanhas?"* | *Sim, temos a imagem 3 que contém montanhas.* (imagens consultadas: 7, similaridade 0,583, e 3, similaridade 0,428) |
-| Pergunta *"Tem alguma foto de cachorro?"* | *Não encontrei fotos de cachorro no banco.* |
+| Pergunta *"Tem alguma foto com montanhas?"* | *Sim, a imagem 3 mostra montanhas.* (imagens consultadas: 7, similaridade 0,579, e 3, similaridade 0,428) |
+| Pergunta *"Tem alguma foto de cachorro?"*, com uma imagem descrita como *"Um cão marrom correndo na areia da praia"* | *Sim, a imagem 1 mostra um cão correndo na areia da praia.* (teste do Benchmark) |
 | Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 5.* A imagem some da Galeria |
 
 ### Evidências de funcionamento
@@ -453,7 +457,7 @@ descritor-imagens/
 
 ## 10. Limitações e melhorias futuras
 
-- O LLM de 1,5B às vezes é literal demais (por exemplo, não associa "cão" a "cachorro", como mostra o benchmark). Modelos maiores, testáveis na tela Configurações, ou a busca híbrida (palavras-chave + vetores) melhorariam isso.
+- O LLM de 1,5B ainda erra em casos limítrofes: por exemplo, não reconhece um *lago* numa imagem descrita só como *"Água, montanhas, árvores e sol"*. Modelos maiores, testáveis na tela Configurações, ou a busca híbrida (palavras-chave + vetores) melhorariam isso.
 - O assistente exclui sem pedir confirmação. Um próximo passo é devolver uma ação pendente para o usuário confirmar.
 - A legenda descreve a cena, mas não lê textos da imagem (um OCR poderia ser incluído).
 - Possíveis evoluções:

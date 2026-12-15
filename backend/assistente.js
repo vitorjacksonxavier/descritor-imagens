@@ -41,27 +41,39 @@ async function recuperar(pergunta) {
     .slice(0, QTD_CONTEXTO);
 }
 
-// 2) Geracao: monta o prompt com o contexto e deixa o modelo responder.
+// 2) Geracao. Um LLM pequeno (1,5 B) erra mais quando um unico prompt tenta responder perguntas E
+// decidir exclusoes. Por isso ha dois prompts: pedidos de exclusao vao com a ferramenta excluir_imagens
+// (o LLM escolhe quais imagens excluir); perguntas vao sem ferramenta, entao nunca excluem nada.
+const PEDIDO_EXCLUSAO = /\b(exclu|apag|remov|delet|elimin)\w*/i;
+
+const SISTEMA_PERGUNTA =
+  'Você é o assistente de um banco de imagens. Responda em português, em uma ou duas frases.\n' +
+  'Como responder:\n' +
+  '1. Leia a descrição de cada imagem listada.\n' +
+  '2. Uma imagem combina com o pedido se a descrição falar da mesma coisa, mesmo com outra palavra ' +
+  '(cão = cachorro; lago, rio e mar são água; montanha = montanhas).\n' +
+  '3. Se alguma combinar, responda citando o número dela (ex.: "Sim, a imagem 3 mostra montanhas.").\n' +
+  '4. Só diga que não encontrou se nenhuma descrição combinar.\n' +
+  'Nunca invente imagens que não estão na lista.';
+
+const SISTEMA_EXCLUSAO =
+  'Você gerencia um banco de imagens. O usuário quer excluir imagens. ' +
+  'Escolha na lista as imagens que correspondem ao pedido (pelo número citado ou pela descrição; ' +
+  'considere sinônimos) e chame a ferramenta excluir_imagens com os números delas. ' +
+  'Se nenhuma imagem da lista corresponder, responda em português que não encontrou.';
+
 export async function gerar(pergunta, contexto, cfg = lerConfig().llm) {
   const { tokenizer, modelo } = await carregarLlm(cfg);
-  const textoContexto = contexto.length
-    ? contexto.map((i) => `- Imagem ${i.id} (gravada em ${i.criadoEm}): ${i.descricaoPt}`).join('\n')
-    : '(nenhuma)';
+  const exclusao = PEDIDO_EXCLUSAO.test(pergunta);
+  // Sem a data de gravacao: nos testes, ela so atrapalhava o modelo a comparar as descricoes.
+  const lista = contexto.length ? contexto.map((i) => `Imagem ${i.id}: ${i.descricaoPt}`).join('\n') : '(nenhuma)';
+  const validos = exclusao ? `\n\nNúmeros válidos: ${contexto.map((i) => i.id).join(', ')}.` : '\n';
   const mensagens = [
-    {
-      role: 'system',
-      content:
-        'Voce e o assistente de um banco de imagens. Regras: responda em portugues, em uma ou duas frases; ' +
-        'use SOMENTE as imagens listadas pelo usuario (nunca invente imagens); cite o numero da imagem ' +
-        '(ex.: "A imagem 4 mostra..."). As imagens listadas ja foram selecionadas por serem as mais parecidas ' +
-        'com o pedido: considere sinonimos (cao = cachorro; agua pode ser lago, mar ou rio) e so diga que nao ' +
-        'encontrou se nenhuma delas tiver relacao com o pedido. ' +
-        'Se o usuario pedir para excluir, apagar ou remover, chame a ferramenta excluir_imagens.',
-    },
-    { role: 'user', content: `Imagens do banco relacionadas:\n${textoContexto}\n\nPedido: ${pergunta}` },
+    { role: 'system', content: exclusao ? SISTEMA_EXCLUSAO : SISTEMA_PERGUNTA },
+    { role: 'user', content: `Imagens encontradas no banco:\n${lista}${validos}\nPedido do usuário: ${pergunta}` },
   ];
   const entradas = tokenizer.apply_chat_template(mensagens, {
-    tools: FERRAMENTAS, add_generation_prompt: true, return_dict: true,
+    ...(exclusao && { tools: FERRAMENTAS }), add_generation_prompt: true, return_dict: true,
     enable_thinking: false, // modelos com modo "pensamento" (ex.: Qwen3) respondem direto
   });
   const saida = await modelo.generate({ ...entradas, max_new_tokens: 200, do_sample: false });
