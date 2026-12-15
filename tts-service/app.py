@@ -8,6 +8,11 @@ import io
 import os
 import re
 import time
+from pathlib import Path
+
+# Modelos baixados ficam dentro do projeto (modelos/hf), e nao no perfil do usuario.
+# Precisa vir antes de importar transformers. No Docker, HF_HOME ja vem definido.
+os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parent.parent / "modelos" / "hf"))
 
 import numpy as np
 import scipy.io.wavfile

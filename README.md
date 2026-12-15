@@ -58,7 +58,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 | Backend Node.js | `backend/` | API REST, tradução, embeddings, banco, RAG com o assistente e integração com o Flask. Em produção, também serve o build do React. |
 | Serviço de voz | `tts-service/` | Recebe um texto (e, opcionalmente, o modelo) e devolve um WAV. Mantém um modelo carregado por vez. |
 | Dados | `data/` (criada na execução) | `banco.db`, `imagens/`, `audios/` e `config.json` (modelos escolhidos na tela Configurações). |
-| Modelos | `modelos/` (cache) | Modelos baixados do Hugging Face na primeira execução. |
+| Modelos | `modelos/` (cache) | Modelos baixados do Hugging Face na primeira execução (os do Node e, em `modelos/hf`, o de voz). |
 
 ### API do backend
 
@@ -167,7 +167,7 @@ cd descritor-imagens
 docker compose up --build
 ```
 
-Abra **http://localhost:3000**. O container `app` só sobe depois que o `tts` estiver saudável. Os modelos e os dados ficam nos volumes `modelos` e `dados`, que sobrevivem a `docker compose down`. Para apagar tudo: `docker compose down -v`.
+Abra **http://localhost:3000**. O container `app` só sobe depois que o `tts` estiver saudável. Os modelos e os dados ficam nos volumes `modelos` e `dados`, que sobrevivem a `docker compose down`. Para remover tudo, veja [Desinstalação](#desinstalação).
 
 ### Opção B — Instalação direta
 
@@ -212,6 +212,44 @@ npm start
 ```
 </details>
 
+### Desinstalação
+
+Os scripts removem tudo o que a instalação criou, mas **mantêm o código-fonte** e **não alteram** o Python, o Node ou o Docker. Antes de remover, listam o que vai ser apagado e pedem confirmação (`-Sim` no Windows ou `--sim` no Linux/macOS pula a pergunta).
+
+> **Atenção:** o banco de dados, com as imagens, as descrições e os áudios gravados, também é apagado.
+
+**Instalação direta (Opção B).** Feche antes o Descritor de Imagens (o terminal do Node e a janela do serviço de voz).
+
+```powershell
+.\desinstalar.ps1        # Windows (PowerShell)
+```
+```bash
+./desinstalar.sh         # Linux / macOS
+```
+
+São removidos `tts-service/.venv`, `frontend/node_modules`, `frontend/dist`, `backend/node_modules`, `data/` (banco, imagens e áudios) e `modelos/` (todos os modelos baixados, inclusive o de voz).
+
+**Docker (Opção A).** Com o Docker em execução:
+
+```powershell
+.\desinstalar-docker.ps1 # Windows (PowerShell)
+```
+```bash
+./desinstalar-docker.sh  # Linux / macOS
+```
+
+São removidos os containers `app` e `tts`, as imagens criadas pelo build e os volumes `modelos` e `dados`. É o mesmo que `docker compose down --volumes --rmi local`.
+
+**O que fica fora do projeto (opcional remover à mão):**
+
+| Item | Como remover |
+|---|---|
+| Modelo de legenda (~270 MB), no cache do navegador | Apagar os dados do site `localhost:3000`. No Chrome/Edge: *Configurações → Privacidade → Dados de sites*. No Firefox: *Configurações → Privacidade → Cookies e dados de sites*. |
+| Caches de download do pip e do npm (instalação direta) | `python -m pip cache purge` e `npm cache clean --force` |
+| Cache de build e imagens base `node`/`python` (Docker) | `docker builder prune` e `docker image prune`. Esses comandos afetam também outros projetos do Docker. |
+
+Depois disso, basta apagar a pasta do projeto.
+
 ### Configuração (variáveis de ambiente)
 
 | Serviço | Variável | Padrão | Descrição |
@@ -224,6 +262,7 @@ npm start
 | Flask | `PORT` | `5000` | Porta do serviço de voz |
 | Flask | `TTS_MODELO` | `facebook/mms-tts-por` | Modelo de voz pré-carregado na partida |
 | Flask | `TTS_THREADS` | `4` | Threads de CPU do PyTorch |
+| Flask | `HF_HOME` | `./modelos/hf` | Pasta dos modelos de voz baixados |
 
 Os **modelos** não são configurados por variável de ambiente: são escolhidos na tela **Configurações** (seção 6) e ficam salvos em `data/config.json`.
 
@@ -322,6 +361,7 @@ descritor-imagens/
 ├─ docs/                     capturas de tela e exemplo de áudio
 ├─ docker-compose.yml
 ├─ iniciar.ps1 · iniciar.sh  instalação direta
+├─ desinstalar.ps1 · desinstalar.sh · desinstalar-docker.ps1 · desinstalar-docker.sh
 └─ README.md
 ```
 
