@@ -182,6 +182,13 @@ cd descritor-imagens
 .\iniciar.ps1
 ```
 
+Windows (Prompt de Comando, cmd):
+```bat
+git clone https://github.com/vitorjacksonxavier/descritor-imagens.git
+cd descritor-imagens
+powershell .\iniciar.ps1
+```
+
 Linux/macOS:
 ```bash
 git clone https://github.com/vitorjacksonxavier/descritor-imagens.git
@@ -222,22 +229,38 @@ Os scripts removem tudo o que a instalação criou, mas **mantêm o código-font
 
 **Instalação direta (Opção B).** Feche antes o Descritor de Imagens (o terminal do Node e a janela do serviço de voz).
 
+Windows (PowerShell):
 ```powershell
-.\desinstalar.ps1        # Windows (PowerShell)
+.\desinstalar.ps1
 ```
+
+Windows (Prompt de Comando, cmd):
+```bat
+powershell .\desinstalar.ps1
+```
+
+Linux/macOS:
 ```bash
-./desinstalar.sh         # Linux / macOS
+./desinstalar.sh
 ```
 
 São removidos `tts-service/.venv`, `frontend/node_modules`, `frontend/dist`, `backend/node_modules`, `data/` (banco, imagens e áudios) e `modelos/` (todos os modelos baixados, inclusive o de voz).
 
 **Docker (Opção A).** Com o Docker em execução:
 
+Windows (PowerShell):
 ```powershell
-.\desinstalar-docker.ps1 # Windows (PowerShell)
+.\desinstalar-docker.ps1
 ```
+
+Windows (Prompt de Comando, cmd):
+```bat
+powershell .\desinstalar-docker.ps1
+```
+
+Linux/macOS:
 ```bash
-./desinstalar-docker.sh  # Linux / macOS
+./desinstalar-docker.sh
 ```
 
 São removidos os containers `app` e `tts`, as imagens criadas pelo build e os volumes `modelos` e `dados`. É o mesmo que `docker compose down --volumes --rmi local`.
