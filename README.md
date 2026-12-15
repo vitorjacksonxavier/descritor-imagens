@@ -203,19 +203,18 @@ Abra o Docker Desktop e espere ele indicar que está em execução.
 **3. Inicie a aplicação.** Abra um terminal (PowerShell, cmd ou terminal do Linux/macOS) **dentro da pasta do projeto**, a que contém o arquivo `docker-compose.yml`, e rode:
 
 ```bash
-docker compose up --build -d
+docker compose up --build
 ```
 
-A primeira vez demora alguns minutos (build das imagens e download dos modelos). Depois, abra **http://localhost:3000**. O container `app` só sobe depois que o `tts` estiver saudável.
+A primeira vez demora alguns minutos (build das imagens e download dos modelos). O terminal fica aberto mostrando os logs de execução dos dois serviços. Deixe-o aberto e abra **http://localhost:3000** no navegador. O container `app` só sobe depois que o `tts` estiver saudável.
 
 **Uso no dia a dia:**
 
 | Ação | Comando (na pasta do projeto) |
 |---|---|
-| Parar | `docker compose stop` (ou parar os containers no Docker Desktop) |
-| Iniciar de novo | `docker compose up -d` (ou iniciar os containers no Docker Desktop) |
-| Ver os logs | `docker compose logs -f` |
-| Atualizar depois de baixar uma versão nova do código | `docker compose up --build -d` |
+| Parar | **Ctrl+C** no terminal dos logs (ou parar os containers no Docker Desktop) |
+| Iniciar de novo | `docker compose up` |
+| Atualizar depois de baixar uma versão nova do código | `docker compose up --build` |
 
 Os modelos e os dados ficam nos volumes `modelos` e `dados`, que sobrevivem a `docker compose down`. Para remover tudo, veja [Desinstalação](#desinstalação).
 
