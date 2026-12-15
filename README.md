@@ -1,4 +1,4 @@
-# Descritor de Imagens — Multimodal AI Studio
+# Descritor de Imagens
 
 Plataforma web que **descreve imagens, traduz a descrição para português, converte o texto em áudio** e guarda tudo num **banco de imagens** que pode ser consultado por um **assistente com RAG**. O assistente também **gerencia o banco**: exclui imagens quando o usuário pede.
 
@@ -99,14 +99,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 - O Florence-2 gera descrições mais ricas que modelos clássicos como o ViT-GPT2, e isso melhora o RAG.
 - O NLLB traduz bem EN → PT.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
-- O LLM foi escolhido por teste. Oito pedidos foram feitos ao assistente sobre o mesmo banco: cinco de exclusão em palavras diferentes e três perguntas.
-
-  | LLM (q4) | Acertos | Observação |
-  |---|---|---|
-  | **Qwen2.5-1.5B-Instruct** (padrão) | **7 de 8** | Chama a ferramenta de exclusão com confiabilidade; às vezes é literal demais (não associa "cão" a "cachorro"). |
-  | Qwen3-1.7B | 5 de 8 | Responde perguntas melhor, mas muitas vezes *descreve* a exclusão em vez de executá-la. Usa ~0,8 GB a mais. |
-
-  Como gerenciar o banco é um requisito do trabalho, o padrão ficou com o Qwen2.5. Os dois podem ser trocados e comparados na tela **Configurações** (seção 6).
+- O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
 
 ---
 

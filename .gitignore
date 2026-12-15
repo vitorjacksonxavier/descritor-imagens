@@ -6,10 +6,8 @@ __pycache__/
 .venv/
 *.pyc
 .env
-template.docx
-requisitos.pdf
 ~$*.docx
 
-# Trabalho escolar (entregue a faculdade, nao vai para o GitHub)
+# Documentos locais (nao versionados)
 *.docx
 *.pdf

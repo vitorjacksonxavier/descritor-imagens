@@ -13,7 +13,7 @@ const MODELOS = [
   { tipo: 'embeddings', nome: 'Embeddings (busca do RAG)', onde: 'Node.js (Transformers.js, CPU)',
     dica: 'Modelos feature-extraction multilíngues. Ao trocar, o banco é reindexado. Ex.: Xenova/multilingual-e5-small' },
   { tipo: 'llm', nome: 'LLM do assistente', onde: 'Node.js (Transformers.js, CPU)',
-    dica: 'Modelos instruct com ONNX e chamada de ferramentas. Testado também: onnx-community/Qwen3-1.7B-ONNX (responde melhor, mas acerta menos as exclusões e usa +0,8 GB).' },
+    dica: 'Modelos instruct com ONNX e suporte a chamada de ferramentas (tool calling). Use o Benchmark para conferir se a exclusão funciona.' },
 ];
 
 export default function Configuracoes() {
