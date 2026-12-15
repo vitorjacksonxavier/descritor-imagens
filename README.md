@@ -130,6 +130,15 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 
 ## 5. Instalação e execução
 
+Há duas formas de rodar a aplicação. Escolha **uma**:
+
+| | **Opção A — Docker (recomendado)** | **Opção B — Instalação direta** |
+|---|---|---|
+| O que instalar | **Só o Docker Desktop** (Windows/macOS) ou Docker Engine (Linux) | Node.js, Python e Git |
+| Node.js, Python e bibliotecas | Já vêm dentro das imagens do Docker: **não instale nada disso** | Instalados no computador |
+| Como obter o código | `git clone` ou **Download ZIP** no GitHub (não precisa de Git) | `git clone` |
+| Quando usar | Para usar a aplicação | Para desenvolver ou se não puder usar o Docker |
+
 Na primeira execução os modelos (~3,5 GB no total) são baixados do Hugging Face, então é preciso internet. Depois disso, tudo roda localmente. O modelo de legenda fica no cache do navegador.
 
 ### Requisitos de hardware e software
@@ -150,7 +159,7 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | RAM do computador | 16 GB | 32 GB |
 | RAM liberada ao Docker | **10 GB** (o container `app` usa até ~7,4 GB e o `tts` ~0,6 GB) | 12 GB ou mais |
 | Disco | 10 GB livres (imagens ~3,8 GB + modelos ~3,5 GB + folga) | SSD com 20 GB livres |
-| Software | Docker Desktop 4.x (Windows/macOS) ou Docker Engine 24+ com Compose v2 (Linux) | Versão mais recente |
+| Software | **Só** o Docker Desktop 4.x (Windows/macOS) ou Docker Engine 24+ com Compose v2 (Linux). Node.js e Python **não** são necessários. | Versão mais recente |
 
 > **Windows:** o Docker Desktop (WSL 2) usa, por padrão, só metade da RAM (8 GB num PC de 16 GB), o que não basta. Crie o arquivo `%UserProfile%\.wslconfig` com:
 > ```ini
@@ -167,23 +176,47 @@ Medidos com os modelos padrão carregados (legenda, tradução, voz, embeddings 
 | Disco | 6 GB livres (dependências ~2,2 GB + modelos ~3,5 GB) | SSD com 15 GB livres |
 | Node.js | 22.13 (traz o `node:sqlite`) | 24 LTS |
 | Python | 3.10 | 3.12 ou 3.13 |
+| Git | Qualquer versão recente | — |
 | Sistema | Windows 10/11, Linux (glibc) ou macOS | Windows 11 ou Ubuntu 24.04 |
 
 Os tempos da seção 7 foram obtidos num PC acima do mínimo. Em processadores com menos núcleos, espere tempos maiores.
 
 ### Opção A — Docker (recomendado)
 
+Só é preciso ter o **Docker** instalado. O Node.js, o Python e todas as bibliotecas são instalados **dentro das imagens** durante o build, sem tocar no seu computador.
+
+**1. Instale o Docker** (se ainda não tiver):
+- Windows/macOS: [Docker Desktop](https://www.docker.com/products/docker-desktop/). No Windows, faça também o ajuste de memória do `.wslconfig` descrito acima.
+- Linux: [Docker Engine](https://docs.docker.com/engine/install/) com o plugin Compose.
+
+Abra o Docker Desktop e espere ele indicar que está em execução.
+
+**2. Baixe o código**, de uma destas formas:
+- Sem Git: no GitHub, clique em **Code → Download ZIP** e extraia o arquivo.
+- Com Git: `git clone https://github.com/vitorjacksonxavier/descritor-imagens.git`
+
+**3. Inicie a aplicação.** Abra um terminal (PowerShell, cmd ou terminal do Linux/macOS) **dentro da pasta do projeto**, a que contém o arquivo `docker-compose.yml`, e rode:
+
 ```bash
-git clone https://github.com/vitorjacksonxavier/descritor-imagens.git
-cd descritor-imagens
-docker compose up --build
+docker compose up --build -d
 ```
 
-Abra **http://localhost:3000**. O container `app` só sobe depois que o `tts` estiver saudável. Os modelos e os dados ficam nos volumes `modelos` e `dados`, que sobrevivem a `docker compose down`. Para remover tudo, veja [Desinstalação](#desinstalação).
+A primeira vez demora alguns minutos (build das imagens e download dos modelos). Depois, abra **http://localhost:3000**. O container `app` só sobe depois que o `tts` estiver saudável.
+
+**Uso no dia a dia:**
+
+| Ação | Comando (na pasta do projeto) |
+|---|---|
+| Parar | `docker compose stop` (ou parar os containers no Docker Desktop) |
+| Iniciar de novo | `docker compose up -d` (ou iniciar os containers no Docker Desktop) |
+| Ver os logs | `docker compose logs -f` |
+| Atualizar depois de baixar uma versão nova do código | `docker compose up --build -d` |
+
+Os modelos e os dados ficam nos volumes `modelos` e `dados`, que sobrevivem a `docker compose down`. Para remover tudo, veja [Desinstalação](#desinstalação).
 
 ### Opção B — Instalação direta
 
-Requisitos: **Node.js 22.13+** (recomendado 24) e **Python 3.10+**.
+Só é necessária se você **não** for usar o Docker. Requisitos: **Node.js 22.13+** (recomendado 24), **Python 3.10+** e **Git**.
 
 Windows (PowerShell):
 ```powershell
@@ -283,6 +316,11 @@ powershell .\desinstalar-docker.ps1
 Linux/macOS:
 ```bash
 ./desinstalar-docker.sh
+```
+
+Sem os scripts (por exemplo, se o Windows bloquear a execução), o mesmo resultado sai com um comando do próprio Docker, na pasta do projeto:
+```bash
+docker compose down --volumes --rmi local
 ```
 
 São removidos os containers `app` e `tts`, as imagens criadas pelo build e os volumes `modelos` e `dados`. É o mesmo que `docker compose down --volumes --rmi local`.
