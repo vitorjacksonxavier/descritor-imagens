@@ -2,6 +2,7 @@
 # Remove o que o iniciar.ps1 criou: ambiente Python, dependencias do Node, build do React,
 # banco de dados (imagens, audios) e modelos baixados. O codigo-fonte fica; para tirar tudo,
 # apague a pasta do projeto depois. Python e Node nao sao alterados.
+# So apaga dentro da pasta do projeto: caches compartilhados com outros projetos ficam intactos.
 # Uso: .\desinstalar.ps1        (pede confirmacao)
 #      .\desinstalar.ps1 -Sim   (sem confirmacao)
 param([switch]$Sim)
@@ -18,10 +19,6 @@ if ($emUso) {
 $itens = 'tts-service\.venv', 'frontend\node_modules', 'frontend\dist', 'backend\node_modules', 'data', 'modelos' |
     ForEach-Object { Join-Path $raiz $_ } | Where-Object { Test-Path $_ }
 
-# Versoes anteriores guardavam o modelo de voz no perfil do usuario.
-$vozAntiga = Join-Path $env:USERPROFILE '.cache\huggingface\hub\models--facebook--mms-tts-por'
-if (Test-Path $vozAntiga) { $itens += $vozAntiga }
-
 if (-not $itens) { Write-Host 'Nada para remover.'; exit 0 }
 
 Write-Host 'Serao removidos:'
@@ -37,4 +34,3 @@ Write-Host ''
 Write-Host 'Pronto. Restam, fora do projeto:'
 Write-Host '  - Modelo de legenda (~270 MB) no cache do navegador: apague os dados do site localhost:3000'
 Write-Host '    (Chrome/Edge: Configuracoes > Privacidade > Dados de sites; Firefox: Configuracoes > Privacidade > Cookies e dados de sites).'
-Write-Host '  - Caches de download, opcionais: python -m pip cache purge  e  npm cache clean --force'

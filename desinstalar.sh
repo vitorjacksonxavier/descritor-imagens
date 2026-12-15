@@ -3,6 +3,7 @@
 # Remove o que o iniciar.sh criou: ambiente Python, dependencias do Node, build do React,
 # banco de dados (imagens, audios) e modelos baixados. O codigo-fonte fica; para tirar tudo,
 # apague a pasta do projeto depois. Python e Node nao sao alterados.
+# So apaga dentro da pasta do projeto: caches compartilhados com outros projetos ficam intactos.
 # Uso: ./desinstalar.sh        (pede confirmacao)
 #      ./desinstalar.sh --sim  (sem confirmacao)
 set -e
@@ -17,9 +18,6 @@ ITENS=()
 for p in tts-service/.venv frontend/node_modules frontend/dist backend/node_modules data modelos; do
   [ -e "$RAIZ/$p" ] && ITENS+=("$RAIZ/$p")
 done
-# Versoes anteriores guardavam o modelo de voz no perfil do usuario.
-VOZ_ANTIGA="${HF_HOME:-$HOME/.cache/huggingface}/hub/models--facebook--mms-tts-por"
-[ -e "$VOZ_ANTIGA" ] && ITENS+=("$VOZ_ANTIGA")
 
 if [ ${#ITENS[@]} -eq 0 ]; then echo "Nada para remover."; exit 0; fi
 
@@ -37,4 +35,3 @@ echo
 echo "Pronto. Restam, fora do projeto:"
 echo "  - Modelo de legenda (~270 MB) no cache do navegador: apague os dados do site localhost:3000"
 echo "    (Chrome/Edge: Configuracoes > Privacidade > Dados de sites; Firefox: Configuracoes > Privacidade > Cookies e dados de sites)."
-echo "  - Caches de download, opcionais: python3 -m pip cache purge  e  npm cache clean --force"

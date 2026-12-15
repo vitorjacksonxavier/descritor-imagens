@@ -245,7 +245,7 @@ São removidos os containers `app` e `tts`, as imagens criadas pelo build e os v
 | Item | Como remover |
 |---|---|
 | Modelo de legenda (~270 MB), no cache do navegador | Apagar os dados do site `localhost:3000`. No Chrome/Edge: *Configurações → Privacidade → Dados de sites*. No Firefox: *Configurações → Privacidade → Cookies e dados de sites*. |
-| Caches de download do pip e do npm (instalação direta) | `python -m pip cache purge` e `npm cache clean --force` |
+| Caches de download do pip e do npm (instalação direta) | `python -m pip cache purge` e `npm cache clean --force`. Esses caches são compartilhados com outros projetos. |
 | Cache de build e imagens base `node`/`python` (Docker) | `docker builder prune` e `docker image prune`. Esses comandos afetam também outros projetos do Docker. |
 
 Depois disso, basta apagar a pasta do projeto.
