@@ -20,6 +20,12 @@ let atual = { chave: null, promessa: null };
 
 const progresso = (p) => p.status === 'progress' && self.postMessage({ tipo: 'progresso', arquivo: p.file, pct: p.progress });
 
+// O VLM as vezes atinge o limite de tokens no meio de uma frase: corta na ultima frase completa.
+function frasesCompletas(texto) {
+  const fim = Math.max(texto.lastIndexOf('. '), texto.lastIndexOf('! '), texto.lastIndexOf('? '));
+  return /[.!?]$/.test(texto) || fim < 0 ? texto : texto.slice(0, fim + 1);
+}
+
 async function criar({ modelo, dtype }) {
   const opcoes = { dtype, device: 'wasm', progress_callback: progresso }; // wasm = CPU
   if (/florence-2/i.test(modelo)) {
@@ -53,7 +59,7 @@ async function criar({ modelo, dtype }) {
         const entradas = await processador(prompt, [imagem], { do_image_splitting: false });
         const ids = await m.generate({ ...entradas, max_new_tokens: 100, do_sample: false });
         const novos = ids.slice(null, [entradas.input_ids.dims.at(-1), null]); // so o texto gerado
-        return limparPrefixo(processador.batch_decode(novos, { skip_special_tokens: true })[0]);
+        return frasesCompletas(limparPrefixo(processador.batch_decode(novos, { skip_special_tokens: true })[0]));
       },
     };
   }

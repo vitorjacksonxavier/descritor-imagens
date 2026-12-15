@@ -109,6 +109,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
   O SmolVLM-500M foi o mais rápido e deu descrições corretas e objetivas, mesmo baixando mais que o Florence-2. É uma comparação de referência, não uma medição científica: cada pessoa pode medir com as próprias imagens pelo botão **Benchmark**.
   - No Hugging Face, o SmolVLM e o Florence-2 estão na categoria *image-text-to-text*, porque também recebem texto. Na aplicação, cumprem a função *image-to-text*: entra uma imagem, sai uma legenda.
   - O SmolVLM e o Florence-2 têm um hábito vindo do treino: muitas legendas começam com *"In this image we can see…"* (ou *"I can see"*, *"there is"*), que traduzido vira *"Nesta imagem podemos ver…"*. Esse prefixo não descreve nada, então é removido **somente nos fluxos desses dois modelos** (`limparPrefixo`, em `frontend/src/captionWorker.js`). Exemplo: *"In this image I can see a person holding a dog"* vira *"A person holding a dog"*. Os demais modelos (pipeline `image-to-text` genérico) têm a legenda usada exatamente como foi gerada.
+  - Quando o SmolVLM atinge o limite de 100 tokens no meio de uma frase, a legenda é cortada na última frase completa (`frasesCompletas`), para não terminar com uma frase pela metade.
 - O NLLB traduz bem EN → PT. A tradução é feita **frase a frase**: com várias frases de uma vez, o NLLB às vezes omite a última.
 - O **MMS-TTS** foi escolhido em vez do **Bark**: o Bark é bem mais expressivo, mas em CPU de escritório leva de 20 a 60 s por frase, enquanto o MMS leva de 1 a 3 s.
 - O **Qwen2.5-1.5B-Instruct** foi escolhido por teste: entre os LLMs avaliados, foi o que executou a ferramenta de exclusão com mais confiabilidade, em pedidos escritos de formas diferentes (*exclua*, *apague*, *remova*, *delete*). O LLM pode ser trocado e medido na tela **Configurações** (seção 6).
@@ -373,9 +374,9 @@ Os **modelos** não são configurados por variável de ambiente: são escolhidos
 |---|---|
 | Imagem de um lago ao pôr do sol | **Legenda:** *Water, mountains, trees and the sun.*<br>**Tradução:** *Água, montanhas, árvores e sol.*<br>**Áudio:** WAV em português |
 | Texto *"A brown dog is running on the green grass next to a red ball."* | *Um cão marrom está correndo na grama verde ao lado de uma bola vermelha.* ([áudio gerado](docs/exemplo-audio.wav)) |
-| Pergunta *"Tem alguma foto com montanhas?"* | *A imagem 3 mostra a grama, as árvores, as montanhas e o sol no céu.* (fonte: imagem 3, similaridade 0,479) |
+| Pergunta *"Tem alguma foto com montanhas?"* | *Sim, temos a imagem 3 que contém montanhas.* (imagens consultadas: 7, similaridade 0,583, e 3, similaridade 0,428) |
 | Pergunta *"Tem alguma foto de cachorro?"* | *Não encontrei fotos de cachorro no banco.* |
-| Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 6.* A imagem some da Galeria |
+| Pedido *"Exclua a imagem do objeto azul"* | *Pronto! Excluí do banco a(s) imagem(ns) de id 5.* A imagem some da Galeria |
 
 ### Evidências de funcionamento
 
