@@ -8,9 +8,9 @@ const TAREFA = '<DETAILED_CAPTION>';
 
 const INSTRUCAO_VLM = "Describe this image in one or two detailed sentences. Start directly with the main subject, never with 'In this image'.";
 
-// Habito do Florence-2 e do SmolVLM (treinados com dados parecidos): a legenda comeca com "In this image
-// we/I can see" ou "In the image there is". O prefixo nao descreve nada, entao e removido, mas so nesses
-// dois fluxos; os modelos do pipeline generico ficam intactos.
+// Varios modelos comecam a legenda com "In this image we/I can see" ou "In the image there is", mesmo quando
+// a instrucao pede o contrario. O prefixo nao descreve nada, entao e removido de qualquer modelo; se a
+// legenda nao comeca assim, nada muda.
 const PREFIXO = /^in (?:this|the) (?:image|picture|photo)\s*,?\s*(?:(?:we|i) can (?:also )?see|there (?:is|are))\s+/i;
 function limparPrefixo(legenda) {
   const limpa = legenda.trim().replace(PREFIXO, '');
@@ -57,7 +57,7 @@ async function criar({ modelo, dtype }) {
         const entradas = await processador(imagem, TAREFA);
         const ids = await m.generate({ ...entradas, max_new_tokens: 100 });
         const texto = processador.batch_decode(ids, { skip_special_tokens: false })[0];
-        return limparPrefixo(processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA]);
+        return processador.post_process_generation(texto, TAREFA, imagem.size)[TAREFA];
       },
     };
   }
@@ -83,7 +83,7 @@ async function criar({ modelo, dtype }) {
           stopping_criteria: [new ParaNoFimDaFrase(processador.tokenizer, inicio)],
         });
         const novos = ids.slice(null, [inicio, null]); // so o texto gerado
-        return frasesCompletas(limparPrefixo(processador.batch_decode(novos, { skip_special_tokens: true })[0]));
+        return frasesCompletas(processador.batch_decode(novos, { skip_special_tokens: true })[0].trim());
       },
     };
   }
@@ -117,7 +117,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ tipo: 'status', texto: 'Gerando legenda...' });
     inicio = performance.now();
     const imagem = await RawImage.fromBlob(data.imagem);
-    const legenda = (await legendador.legendar(imagem)).trim();
+    const legenda = limparPrefixo(await legendador.legendar(imagem));
     self.postMessage({ tipo: 'legenda', legenda, carga, execucao: (performance.now() - inicio) / 1000 });
   } catch (erro) {
     self.postMessage({ tipo: 'erro', texto: erro.message });
