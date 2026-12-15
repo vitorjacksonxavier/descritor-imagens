@@ -2,7 +2,7 @@
 // Roda em segundo plano (a tela nao trava) e somente na CPU (WebAssembly).
 // O modelo vem da tela Configuracoes. Tres fluxos: Florence-2 (tarefa <DETAILED_CAPTION>), SmolVLM (VLM que
 // recebe uma instrucao em texto) e, para os demais, o pipeline image-to-text.
-import { AutoModelForImageTextToText, AutoProcessor, Florence2ForConditionalGeneration, RawImage, pipeline } from '@huggingface/transformers';
+import { AutoModelForImageTextToText, AutoProcessor, Florence2ForConditionalGeneration, RawImage, StoppingCriteria, pipeline } from '@huggingface/transformers';
 
 const TAREFA = '<DETAILED_CAPTION>';
 
@@ -20,7 +20,25 @@ let atual = { chave: null, promessa: null };
 
 const progresso = (p) => p.status === 'progress' && self.postMessage({ tipo: 'progresso', arquivo: p.file, pct: p.progress });
 
-// O VLM as vezes atinge o limite de tokens no meio de uma frase: corta na ultima frase completa.
+// Um VLM pequeno nao obedece ao "uma ou duas frases" da instrucao e as vezes continua escrevendo.
+// Em vez de cortar no meio de uma frase, a geracao para assim que termina a 3a frase completa.
+const MAX_FRASES = 3;
+const MAX_TOKENS_VLM = 160; // so uma rede de seguranca: com MAX_FRASES, quase nunca e atingido
+class ParaNoFimDaFrase extends StoppingCriteria {
+  constructor(tokenizer, inicio) {
+    super();
+    this.tokenizer = tokenizer;
+    this.inicio = inicio; // tamanho do prompt: conta so o texto gerado
+  }
+  _call(lotes) {
+    return lotes.map((ids) => {
+      const texto = this.tokenizer.decode(ids.slice(this.inicio), { skip_special_tokens: true }).trim();
+      return /[.!?]$/.test(texto) && (texto.match(/[.!?](?:\s|$)/g) || []).length >= MAX_FRASES;
+    });
+  }
+}
+
+// Se ainda assim o limite de tokens for atingido (uma frase enorme), corta na ultima frase completa.
 function frasesCompletas(texto) {
   const fim = Math.max(texto.lastIndexOf('. '), texto.lastIndexOf('! '), texto.lastIndexOf('? '));
   return /[.!?]$/.test(texto) || fim < 0 ? texto : texto.slice(0, fim + 1);
@@ -57,8 +75,14 @@ async function criar({ modelo, dtype }) {
       descartar: () => m.dispose(),
       async legendar(imagem) {
         const entradas = await processador(prompt, [imagem], { do_image_splitting: false });
-        const ids = await m.generate({ ...entradas, max_new_tokens: 100, do_sample: false });
-        const novos = ids.slice(null, [entradas.input_ids.dims.at(-1), null]); // so o texto gerado
+        const inicio = entradas.input_ids.dims.at(-1);
+        const ids = await m.generate({
+          ...entradas,
+          max_new_tokens: MAX_TOKENS_VLM,
+          do_sample: false,
+          stopping_criteria: [new ParaNoFimDaFrase(processador.tokenizer, inicio)],
+        });
+        const novos = ids.slice(null, [inicio, null]); // so o texto gerado
         return frasesCompletas(limparPrefixo(processador.batch_decode(novos, { skip_special_tokens: true })[0]));
       },
     };
