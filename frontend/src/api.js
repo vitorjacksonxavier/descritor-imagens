@@ -19,7 +19,7 @@ export async function salvarImagem(arquivo, legenda) {
 
 export const listarImagens = async () => (await pedir('/api/imagens')).json();
 export const excluirImagem = (id) => pedir(`/api/imagens/${id}`, { method: 'DELETE' });
-export const perguntar = async (pergunta) => (await pedir('/api/assistente', json({ pergunta }))).json();
+export const perguntar = async (pergunta, historico) => (await pedir('/api/assistente', json({ pergunta, historico }))).json();
 
 // Consulta a cada segundo se o backend esta baixando ou carregando um modelo e avisa com um texto
 // ('' quando nao ha nada). Devolve a funcao que encerra a consulta.

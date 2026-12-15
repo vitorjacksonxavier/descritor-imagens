@@ -29,19 +29,42 @@ export const carregarLlm = (cfg = lerConfig().llm) =>
     modelo: await AutoModelForCausalLM.from_pretrained(cfg.modelo, opcoes(cfg)),
   }));
 
-// 1) Recuperacao: as N imagens com descricao mais parecida com a pergunta (acima do minimo).
-// Imagens citadas pelo numero ("imagem 4") entram sempre, mesmo com similaridade baixa.
-const numerosCitados = (pergunta) =>
-  [...pergunta.matchAll(/(?:imagem|foto)\s*(?:n[ºo.]*\s*)?#?(\d+)/gi)].map((m) => Number(m[1]));
+// Numeros citados: "imagem 4", "foto nº 4", "imagens 3 e 7".
+const numerosCitados = (texto) =>
+  [...texto.matchAll(/(?:imagens|imagem|fotos|foto)\s*(?:n[ºo.]*\s*)?#?(\d+(?:\s*(?:,|e)\s*\d+)*)/gi)]
+    .flatMap((m) => m[1].match(/\d+/g).map(Number));
 
-async function recuperar(pergunta) {
+// Palavras do texto sem acento, sem plural simples e sem as que nao dizem nada sobre o conteudo da imagem.
+const COMUNS = new Set(('imagem imagen foto tem alguma algum algun qual quai quanto quanta onde como esta esse essa este isso ' +
+  'nao sao mas mai seu sua por num numa pode core mostra mostre banco sobre para pela pelo dela dele ela ele uma com que cor tamanho grande pequeno existe aparece ' +
+  'exclua excluir apague apagar remova remover delete deletar elimine eliminar').split(' '));
+const palavras = (texto) => new Set((texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').match(/[a-z]+/g) || [])
+  .map((p) => p.replace(/s$/, '')).filter((p) => p.length > 2 && !COMUNS.has(p)));
+
+// A pergunta aponta para a resposta anterior: "ele é grande?", "a cor do céu nessa foto", "quais delas..."
+const REFERENCIA = /(?<!\p{L})(?:[dn]?el[ea]s?|[dn]?ess[ea]s?|[dn]?est[ea]s?)(?!\p{L})/iu;
+
+// 1) Recuperacao: ate N imagens, nesta ordem de prioridade: citadas pelo numero ("imagem 4"), com alguma palavra
+// da pergunta na descricao ("polvo"), citadas na resposta anterior e as de descricao mais parecida com a
+// pergunta (acima do minimo). Se a pergunta so aponta para a resposta anterior, usa apenas as imagens dela.
+async function recuperar(pergunta, historico) {
   const vetor = await gerarEmbedding(pergunta);
-  const citadas = new Set(numerosCitados(pergunta));
-  return listarComEmbeddings()
-    .map(({ embedding, ...img }) => ({ ...img, score: similaridade(vetor, embedding) }))
-    .filter((img) => img.score >= SIMILARIDADE_MINIMA || citadas.has(img.id))
-    .sort((a, b) => citadas.has(b.id) - citadas.has(a.id) || b.score - a.score)
-    .slice(0, QTD_CONTEXTO);
+  const citadas = numerosCitados(pergunta);
+  const anteriores = historico.map((h) => numerosCitados(h.resposta)).findLast((ids) => ids.length) ?? [];
+  const procuradas = palavras(pergunta);
+  const prioridade = (img) => {
+    if (citadas.includes(img.id)) return 3;
+    if ([...palavras(img.descricaoPt)].some((p) => procuradas.has(p))) return 2;
+    return anteriores.includes(img.id) ? 1 : 0;
+  };
+  const todas = listarComEmbeddings();
+  const soAnteriores = !citadas.length && REFERENCIA.test(pergunta) && todas.some((img) => anteriores.includes(img.id));
+  return (soAnteriores ? todas.filter((img) => anteriores.includes(img.id)) : todas)
+    .map(({ embedding, ...img }) => ({ ...img, score: similaridade(vetor, embedding), prioridade: prioridade(img) }))
+    .filter((img) => img.prioridade || img.score >= SIMILARIDADE_MINIMA)
+    .sort((a, b) => b.prioridade - a.prioridade || b.score - a.score)
+    .slice(0, QTD_CONTEXTO)
+    .map(({ prioridade: _, ...img }) => img);
 }
 
 // 2) Geracao. Um LLM pequeno erra mais quando um unico prompt tenta responder perguntas E
@@ -54,7 +77,8 @@ const SISTEMA_PERGUNTA =
   'usando somente as descrições das imagens listadas.\n' +
   'Se alguma imagem mostrar o que o usuário procura, cite o número dela (ex.: "Sim, a imagem 3 mostra montanhas."). ' +
   'Se nenhuma mostrar, diga que não encontrou.\n' +
-  'Se o usuário perguntar um detalhe que a descrição não informa, cite a imagem e diga que a descrição não informa esse detalhe.';
+  'Se a descrição responder só em parte ou não responder, cite a imagem, diga o que a descrição informa sobre o assunto e avise o que falta.\n' +
+  'Use a conversa anterior só para entender a que o usuário se refere (ex.: "ele", "essa foto").';
 
 const SISTEMA_EXCLUSAO =
   'Você gerencia um banco de imagens. O usuário quer excluir imagens. ' +
@@ -62,7 +86,9 @@ const SISTEMA_EXCLUSAO =
   'considere sinônimos) e chame a ferramenta excluir_imagens com os números delas. ' +
   'Se nenhuma imagem da lista corresponder, responda em português que não encontrou.';
 
-export async function gerar(pergunta, contexto, cfg = lerConfig().llm) {
+// historico: ultimas trocas [{ pergunta, resposta }]. So vale para perguntas: um "exclua ele" mal entendido apagaria
+// a imagem errada, entao a exclusao exige o numero ou a descricao.
+export async function gerar(pergunta, contexto, cfg = lerConfig().llm, historico = []) {
   const { tokenizer, modelo } = await carregarLlm(cfg);
   const exclusao = PEDIDO_EXCLUSAO.test(pergunta);
   // Sem a data de gravacao: nos testes, ela so atrapalhava o modelo a comparar as descricoes.
@@ -70,6 +96,7 @@ export async function gerar(pergunta, contexto, cfg = lerConfig().llm) {
   const validos = exclusao ? `\n\nNúmeros válidos: ${contexto.map((i) => i.id).join(', ')}.` : '\n';
   const mensagens = [
     { role: 'system', content: exclusao ? SISTEMA_EXCLUSAO : SISTEMA_PERGUNTA },
+    ...(exclusao ? [] : historico).flatMap((h) => [{ role: 'user', content: h.pergunta }, { role: 'assistant', content: h.resposta }]),
     { role: 'user', content: `Imagens encontradas no banco:\n${lista}${validos}\nPedido do usuário: ${pergunta}` },
   ];
   const entradas = tokenizer.apply_chat_template(mensagens, {
@@ -99,18 +126,23 @@ export function lerChamadaFerramenta(texto) {
   }
 }
 
-export async function perguntar(pergunta) {
+export async function perguntar(pergunta, conversa = []) {
+  const exclusao = PEDIDO_EXCLUSAO.test(pergunta);
+  const historico = exclusao ? [] : conversa;
   // Numero citado que nao existe no banco: responde direto, sem chamar o LLM.
   const inexistente = numerosCitados(pergunta).find((id) => !buscarImagem(id));
   if (inexistente !== undefined) {
     return { resposta: `A imagem ${inexistente} não existe no banco.`, acao: null, fontes: [] };
   }
-  const contexto = await recuperar(pergunta);
+  const contexto = await recuperar(pergunta, historico);
   // Sem imagens relacionadas nao ha o que responder nem excluir: evita que o LLM invente.
   if (!contexto.length) {
-    return { resposta: 'Não encontrei no banco imagens relacionadas ao seu pedido.', acao: null, fontes: [] };
+    const resposta = exclusao
+      ? 'Não encontrei a imagem para excluir. Diga o número dela ou descreva o que aparece nela.'
+      : 'Não encontrei no banco imagens relacionadas ao seu pedido.';
+    return { resposta, acao: null, fontes: [] };
   }
-  const textoModelo = await gerar(pergunta, contexto);
+  const textoModelo = await gerar(pergunta, contexto, undefined, historico);
   const fontes = contexto.map(({ score, ...img }) => ({ ...img, score: Number(score.toFixed(3)) }));
 
   const args = lerChamadaFerramenta(textoModelo);

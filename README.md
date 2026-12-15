@@ -69,7 +69,7 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 | `DELETE /api/imagens/:id` | — | 204 |
 | `POST /api/traduzir` | `{texto}` | `{traducao}` |
 | `POST /api/tts` | `{texto}` | `audio/wav` (repassa ao Flask) |
-| `POST /api/assistente` | `{pergunta}` | `{resposta, acao, fontes}` |
+| `POST /api/assistente` | `{pergunta, historico}` (`historico` opcional: `[{pergunta, resposta}]`, valem as 2 últimas trocas) | `{resposta, acao, fontes}` |
 | `GET /api/config` | — | `{atual, padrao, dtypes}`: modelos em uso e padrões |
 | `PUT /api/config` | `{legenda, traducao, voz, embeddings, llm}` (cada um `{modelo, dtype}`) | salva; se o modelo de embeddings mudar, reindexa o banco |
 | `POST /api/benchmark/:tipo` | `{modelo, dtype}` | `{cargaSegundos, execucaoSegundos, resultado}` (tipo = `traducao`, `voz`, `embeddings` ou `llm`) |
@@ -77,10 +77,10 @@ Todos os modelos são **públicos (Hugging Face)** e rodam **localmente, só na 
 ### Como funciona o RAG com gerenciamento (`backend/assistente.js`)
 
 1. **Indexação.** Ao gravar uma imagem, o texto `descrição PT + legenda EN` vira um vetor de 384 dimensões (MiniLM multilíngue), guardado no SQLite.
-2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e fica com as 5 mais parecidas acima de 0,30. Imagens citadas pelo número (*"imagem 4"*) entram sempre. Se nada for recuperado, a resposta é *"Não encontrei..."* sem chamar o LLM (evita respostas inventadas).
+2. **Recuperação.** A pergunta também vira vetor. O backend calcula a similaridade de cosseno com todas as imagens e monta uma lista de até 5, nesta ordem: as citadas pelo número (*"imagem 4"*), as que têm na descrição uma palavra da pergunta (*"polvo"*), as citadas na resposta anterior e as mais parecidas acima de 0,30. Se a pergunta só aponta para a resposta anterior (*"ele é grande?"*, *"nessa foto"*), usa apenas as imagens dela. Se nada for recuperado, a resposta é *"Não encontrei..."* sem chamar o LLM (evita respostas inventadas).
 3. **Geração aumentada.** O prompt do Qwen3.5-4B recebe essas descrições (número e descrição). Há **dois prompts**, porque um LLM pequeno erra mais quando um único prompt tenta responder perguntas **e** decidir exclusões:
-   - **Pergunta:** responder só com as descrições listadas, citar o número da imagem, dizer que não encontrou se nenhuma servir e avisar quando a descrição não informa o detalhe pedido. Vai **sem** a ferramenta, então uma pergunta nunca exclui nada.
-   - **Pedido de exclusão** (o texto contém *excluir, apagar, remover, deletar* ou *eliminar*): vai **com** a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo, e com a lista dos números válidos. **Quem escolhe quais imagens excluir é o LLM.**
+   - **Pergunta:** responder só com as descrições listadas, citar o número da imagem, dizer que não encontrou se nenhuma servir e dizer o que a descrição informa e o que falta. Recebe também as **2 últimas trocas da conversa**, para entender *"ele"* ou *"essa foto"*. Vai **sem** a ferramenta, então uma pergunta nunca exclui nada.
+   - **Pedido de exclusão** (o texto contém *excluir, apagar, remover, deletar* ou *eliminar*): vai **com** a definição da ferramenta `excluir_imagens(ids)`, pelo template de *tool calling* do próprio modelo, e com a lista dos números válidos. **Quem escolhe quais imagens excluir é o LLM.** O histórico não é usado aqui: *"exclua ele"* pede o número ou a descrição, para não apagar a imagem errada.
 
    O assistente lê o **texto** das descrições, não a imagem: se a legenda não fala do céu, ele não sabe a cor do céu. Um número que não existe no banco (*"imagem 50"*) é respondido direto, sem chamar o LLM.
 4. **Ação.** Se o modelo responde com uma chamada `<tool_call>` para `excluir_imagens` (o formato do Qwen3.5 e o formato JSON do Qwen2.5 são aceitos), o Node confere se os ids estavam entre as imagens recuperadas (proteção contra exclusões indevidas) e exclui o registro, a imagem e o áudio. Senão, devolve a resposta em texto.
@@ -464,7 +464,8 @@ descritor-imagens/
 
 ## 10. Limitações e melhorias futuras
 
-- O assistente só conhece o que está na descrição gravada e só lê as 5 imagens mais parecidas com a pergunta. Com muitas imagens no banco, uma pergunta de detalhe (*"qual a cor do céu na imagem do polvo?"*) pode não trazer a imagem certa; citar o número dela (*"imagem 4"*) resolve. Uma busca híbrida (palavras-chave + vetores) melhoraria isso.
+- O assistente só conhece o que está na descrição gravada e lê no máximo 5 imagens por pergunta. A busca por palavra compara palavras iguais (sem acento e sem o "s" do plural), não sinônimos; para estes, vale a similaridade. Se a imagem certa não vier, cite o número dela (*"imagem 4"*).
+- O assistente lembra só das 2 últimas trocas, e a conversa recomeça ao recarregar a página.
 - O LLM padrão leva de 8 a 26 s por resposta no computador de teste e tende a demorar mais em PCs modestos.
 - O assistente exclui sem pedir confirmação. Um próximo passo é devolver uma ação pendente para o usuário confirmar.
 - A legenda descreve a cena, mas não lê textos da imagem (um OCR poderia ser incluído).

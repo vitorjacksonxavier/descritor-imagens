@@ -70,9 +70,14 @@ app.delete('/api/imagens/:id', (req, res) => {
   excluirImagem(Number(req.params.id)) ? res.status(204).end() : res.status(404).json({ erro: 'Imagem nao encontrada.' });
 });
 
-// Assistente RAG: responde perguntas e pode excluir imagens.
+// Assistente RAG: responde perguntas e pode excluir imagens. A tela envia as ultimas trocas da conversa.
+const MAX_TROCAS = 2; // mais historico = resposta mais lenta
+const lerHistorico = (lista) => (Array.isArray(lista) ? lista : [])
+  .filter((h) => h?.pergunta && h?.resposta).slice(-MAX_TROCAS)
+  .map((h) => ({ pergunta: String(h.pergunta).slice(0, LIMITE_TEXTO), resposta: String(h.resposta).slice(0, LIMITE_TEXTO) }));
+
 app.post('/api/assistente', rota(async (req, res) => {
-  res.json(await perguntar(textoObrigatorio(req.body.pergunta)));
+  res.json(await perguntar(textoObrigatorio(req.body.pergunta), lerHistorico(req.body.historico)));
 }));
 
 // Progresso do download/carga dos modelos (a tela consulta enquanto espera uma resposta).

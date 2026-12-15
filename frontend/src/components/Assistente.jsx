@@ -17,10 +17,12 @@ export default function Assistente() {
     const parar = acompanharModelos(setStatus);
     const t = performance.now();
     try {
-      const r = await perguntar(texto);
+      // As 2 ultimas trocas, da mais antiga para a mais nova, para o LLM entender "ele", "essa foto"...
+      const historico = conversa.filter((c) => !c.erro).slice(0, 2).reverse().map(({ pergunta: p, resposta }) => ({ pergunta: p, resposta }));
+      const r = await perguntar(texto, historico);
       setConversa((c) => [{ pergunta: texto, ...r, segundos: (performance.now() - t) / 1000 }, ...c]);
     } catch (erro) {
-      setConversa((c) => [{ pergunta: texto, resposta: `Erro: ${erro.message}`, fontes: [] }, ...c]);
+      setConversa((c) => [{ pergunta: texto, resposta: `Erro: ${erro.message}`, fontes: [], erro: true }, ...c]);
     } finally {
       parar();
       setStatus('');
